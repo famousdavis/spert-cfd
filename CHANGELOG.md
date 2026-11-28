@@ -2,6 +2,11 @@
 
 All notable changes to SPERT® CFD are documented here.
 
+## v0.25.1 — Left and right arrows move between the data grid's cells (November 28, 2026)
+
+- **← and → now move between cells in the data grid.** In a count cell, → moves to the next state's count for the same date and ← to the one before, as in a spreadsheet. At either end of a row they stay where they are; Tab still goes on to the next row. Until now they never left the cell, though the grid has listed arrow keys among its keys since v0.1.0. ↑, ↓, Enter, Tab, Shift+Tab and Escape work as before, and with Shift, Alt, Ctrl or Cmd held, ← and → keep the browser's own meaning. A count you have typed is saved when an arrow moves you on, as with Tab.
+- **Tests.** 1,360 tests in all (10 more than before), run through the real grid with its number cells. Ten deliberate breaks were tried, one at a time, and each turned exactly the test written for it red: the old caret check put back, the arrow's default left in place, → wrapping to the next row, ← wrapping to the row above, the modifier check removed or ignoring Shift, ← and → swapped, Enter no longer moving down, Tab no longer wrapping, and Escape no longer leaving the cell.
+
 ## v0.25.0 — SPERT® CFD's first Quick Reference Guide (November 28, 2026)
 
 - **SPERT® CFD now has a Quick Reference Guide**, a five-page PDF in the same format as the other SPERT® guides. It covers what CFD is, getting around, a step-by-step workflow, the CFD tab (the chart, the data grid and CSV), the flow metrics and their warnings, projects, tiles and sharing, data and storage, Settings, and tips.

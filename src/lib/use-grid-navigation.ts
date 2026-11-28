@@ -38,17 +38,20 @@ export function useGridNavigation(rows: number, cols: number) {
           e.preventDefault();
           if (row < rows - 1) focusCell(row + 1, col);
           break;
+        // ← and → always move to the adjacent cell, as in a spreadsheet; at a
+        // row's end they stay put. The count cells are type="number", whose
+        // selectionStart is always null, so a caret test could never pass
+        // (FU-CFD C2). With a modifier held the key keeps the browser's own
+        // meaning.
         case 'ArrowLeft':
-          if (input.selectionStart === 0) {
-            e.preventDefault();
-            if (col > 0) focusCell(row, col - 1);
-          }
+          if (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) break;
+          e.preventDefault();
+          if (col > 0) focusCell(row, col - 1);
           break;
         case 'ArrowRight':
-          if (input.selectionStart === input.value.length) {
-            e.preventDefault();
-            if (col < cols - 1) focusCell(row, col + 1);
-          }
+          if (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) break;
+          e.preventDefault();
+          if (col < cols - 1) focusCell(row, col + 1);
           break;
         case 'Tab':
           e.preventDefault();
