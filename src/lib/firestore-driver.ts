@@ -28,6 +28,7 @@ import type {
   StorageDriver,
   ProjectListItem,
   ProjectMemberRole,
+  AssignableRole,
   ProjectPlacement,
   ProjectMove,
   MoveOutcome,
@@ -1041,6 +1042,59 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
         }
         tx.update(ref, {
           [`members.${userId}`]: deleteField(),
+          updatedAt: new Date().toISOString(),
+        });
+      });
+    },
+
+    /**
+     * Change a member's role (v0.25.2). Before this the sharing window wrote
+     * `{ members: { ...cachedMembers, [userId]: role } }` with `merge: true`,
+     * which writes EVERY key of the window's copy: a member removed since it
+     * was read (by the owner elsewhere, by `removeCollaborator`, or by the
+     * admin tool's account deletion) came back with their old role. The
+     * window's live listener narrows that, but an offline change was queued
+     * and landed on reconnect, after the removal.
+     *
+     * A bare `members.${userId}` field-path write is NOT enough on its own: it
+     * still brings the target back when the target is the one removed. So the
+     * read is fresh, inside the transaction, and the guards mirror
+     * `removeCollaborator`'s:
+     *
+     *   1. the project exists;
+     *   2. the caller is still the owner (the rules refuse anyway; this gives
+     *      words instead of `permission-denied`);
+     *   3. the target is still a key of the fresh `members`;
+     *   4. the target is not the owner (the window offers no select for the
+     *      owner's row; this keeps `owner` and `members` agreeing).
+     *
+     * Writes `members.${userId}` and `updatedAt` only, both in the rules'
+     * CFD field allowlist. A transaction cannot run offline: it fails at once
+     * with the SDK's own message, as removal already does.
+     */
+    async changeMemberRole(projectId: string, userId: string, role: AssignableRole): Promise<void> {
+      const ref = doc(db, PROJECTS_COL, projectId);
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) {
+          throw new Error('Project not found.');
+        }
+        const data = snap.data() as { owner?: string; members?: Record<string, unknown> };
+        if (data.owner !== uid) {
+          throw new Error('Only the project owner can change roles.');
+        }
+        const members = data.members;
+        if (
+          typeof members !== 'object' || members === null
+          || !Object.prototype.hasOwnProperty.call(members, userId)
+        ) {
+          throw new Error('This person is no longer on the project, so their role was not changed.');
+        }
+        if (data.owner === userId) {
+          throw new Error("Cannot change the project owner's role.");
+        }
+        tx.update(ref, {
+          [`members.${userId}`]: role,
           updatedAt: new Date().toISOString(),
         });
       });

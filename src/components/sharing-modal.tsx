@@ -5,16 +5,14 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { doc, setDoc } from 'firebase/firestore';
 import type { FirebaseError } from 'firebase/app';
 import { X } from 'lucide-react';
-import { db, type SendInvitationEmailResult } from '@/lib/firebase';
+import type { SendInvitationEmailResult } from '@/lib/firebase';
 import { callSendInvitationEmail } from '@/lib/callables';
 import { useAuth } from '@/contexts/auth-context';
 import { useStorage } from '@/contexts/storage-context';
 import { useModalEscape } from '@/lib/use-dismiss';
 import { useScrollLock } from '@/lib/use-scroll-lock';
-import { PROJECTS_COL } from '@/lib/firestore-helpers';
 import { useMemberProfiles } from '@/lib/use-member-profiles';
 import { UNNAMED_PROJECT } from '@/lib/cloud-load-guards';
 import { INVITATIONS_ENABLED } from '@/lib/feature-flags';
@@ -23,7 +21,7 @@ import { mapInvitationError } from '@/lib/invitation-errors';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PendingInvitesList } from '@/components/pending-invites-list';
 import type { Project, PendingInvite } from '@/types';
-import type { StorageDriver } from '@/lib/storage-driver';
+import type { StorageDriver, AssignableRole } from '@/lib/storage-driver';
 
 type MemberRole = 'owner' | 'editor' | 'viewer';
 
@@ -143,25 +141,20 @@ export function SharingModal({ projectId, onClose }: SharingModalProps) {
   }, [removeUid, project, driver]);
 
   const handleChangeRole = useCallback(
-    async (targetUid: string, newRole: MemberRole) => {
-      if (!db || !project || !user || project.owner !== user.uid) return;
-
-      const updatedMembers = {
-        ...project.members,
-        [targetUid]: newRole,
-      };
-
+    async (targetUid: string, newRole: AssignableRole) => {
+      if (!project || !user || project.owner !== user.uid) return;
+      setError(null);
       try {
-        await setDoc(
-          doc(db, PROJECTS_COL, project.id),
-          { members: updatedMembers },
-          { merge: true },
-        );
+        // v0.25.2: through the driver's transaction, which reads the
+        // project fresh and writes `members.<uid>` only. This used to write
+        // this window's whole copy of `members` with merge, which brought
+        // back anyone removed since it was read.
+        await driver.changeMemberRole(project.id, targetUid, newRole);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to change role');
       }
     },
-    [project, user],
+    [project, user, driver],
   );
 
   if (ownerStatus === 'loading') {
@@ -269,7 +262,7 @@ export function SharingModal({ projectId, onClose }: SharingModalProps) {
                         name={`sharing-member-role-${m.uid}`}
                         value={m.role}
                         onChange={(e) =>
-                          handleChangeRole(m.uid, e.target.value as MemberRole)
+                          handleChangeRole(m.uid, e.target.value as AssignableRole)
                         }
                         aria-label={`Role for ${m.uid === user?.uid ? 'you' : m.uid}`}
                         className="rounded border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 px-1 py-0.5 text-xs"

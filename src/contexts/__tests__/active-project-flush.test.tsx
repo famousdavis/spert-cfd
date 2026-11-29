@@ -26,6 +26,7 @@ const mockDriver = {
   exportProject: vi.fn(() => '{}'),
   importProject: vi.fn(() => null),
   removeCollaborator: vi.fn().mockResolvedValue(undefined),
+  changeMemberRole: vi.fn().mockResolvedValue(undefined),
   listPendingInvites: vi.fn().mockResolvedValue([]),
   revokeInvite: vi.fn().mockResolvedValue(undefined),
   resendInvite: vi.fn().mockResolvedValue(undefined),

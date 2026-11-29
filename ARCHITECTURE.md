@@ -218,6 +218,18 @@ MetricsPeriod (discriminated union, uses `kind` not `type`)
 - `spertcfd_profiles/{uid}` — user profiles for sharing UI email lookups
 - `spertcfd_settings/{uid}` — per-user preferences: `projectOrder` and, since v0.21.0, `projectPrefs` (each person's own tile colour and archive per project; the rules, landing v2.14.3, check keys only)
 
+**Writes of `members` (v0.25.2).** The client never writes a whole `members` map it read earlier. A member's role
+changes through `FirestoreDriver.changeMemberRole` and a member leaves through `removeCollaborator`: both run a
+transaction that reads the project fresh, check the caller is still the owner, and write the one key
+(`members.<uid>`) plus `updatedAt`. `changeMemberRole` also refuses a member no longer in `members`; a bare
+field-path write would bring that member back. `createProject` writes the constant `{ [uid]: 'owner' }` on a new
+document only, and `saveProject` never writes `members`. Invitations add members server-side (the landing-page
+Cloud Functions), by field path. Until v0.25.2 the sharing window wrote its own copy of the map with
+`merge: true`, which brought back anyone removed since it was read: by the owner elsewhere, or by the SPERT admin
+tool's account deletion. Pinned by `emulator-tests/member-role.test.ts` (its first test shows the old write doing
+it under the deployed rules) and `src/components/__tests__/sharing-modal-role.test.tsx`. A transaction cannot run
+offline, so an offline role change fails at once, as a removal already did.
+
 **Cloud reads are checked, not trusted (v0.16.4).** Any editor of a shared project can write its document, so `mapDocToProject` and both project-list paths read it through `cloud-load-guards.ts`:
 - a snapshot or workflow state that cannot be read is set aside, a field of the wrong type takes its default, and the rest loads;
 - a name that is not text reads as empty;
