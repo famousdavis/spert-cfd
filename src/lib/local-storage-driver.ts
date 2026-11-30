@@ -4,7 +4,7 @@
 
 import { nanoid } from 'nanoid';
 import type { Project, PendingInvite } from '@/types';
-import type { StorageDriver, ProjectListItem, ProjectPlacement, ProjectMove, MoveOutcome } from './storage-driver';
+import type { StorageDriver, ProjectListItem, ProjectPlacement, ProjectMove, MoveOutcome, AssignableRole } from './storage-driver';
 import {
   loadIndex,
   saveIndex,
@@ -219,6 +219,10 @@ export function createLocalStorageDriver(): StorageDriver {
     // ── Invitations (cloud-only feature) ─────────────────
 
     async removeCollaborator(_projectId: string, _userId: string): Promise<void> {
+      // Sharing is cloud-only; local mode has no member map to mutate.
+    },
+
+    async changeMemberRole(_projectId: string, _userId: string, _role: AssignableRole): Promise<void> {
       // Sharing is cloud-only; local mode has no member map to mutate.
     },
 

@@ -378,6 +378,11 @@ describe('LocalStorageDriver', () => {
       await expect(driver.removeCollaborator('any-project-id', 'any-uid'))
         .resolves.toBeUndefined();
     });
+
+    it('changeMemberRole is a silent no-op (resolves without throwing)', async () => {
+      await expect(driver.changeMemberRole('any-project-id', 'any-uid', 'viewer'))
+        .resolves.toBeUndefined();
+    });
   });
 });
 

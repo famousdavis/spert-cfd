@@ -41,6 +41,9 @@ export interface ProjectListItem {
 
 export type ProjectMemberRole = 'owner' | 'editor' | 'viewer';
 
+/** A role the owner can give a member: never 'owner' (v0.25.2). */
+export type AssignableRole = Exclude<ProjectMemberRole, 'owner'>;
+
 /**
  * Where a new project goes in the person's stored order (v0.19.0, DASH26
  * O22): right after `after`. `shownIds` is the list on screen, read only when
@@ -241,6 +244,15 @@ export interface StorageDriver {
    * Local-mode is a no-op stub (sharing is cloud-only).
    */
   removeCollaborator(projectId: string, userId: string): Promise<void>;
+
+  /**
+   * Change a member's role (v0.25.2). A transaction that reads the project
+   * fresh, refuses a member no longer in `members` and a caller who is no
+   * longer the owner, then writes `members.${userId}` and `updatedAt` only:
+   * never a whole members map, so a member removed elsewhere is not brought
+   * back. Local-mode is a no-op stub (sharing is cloud-only).
+   */
+  changeMemberRole(projectId: string, userId: string, role: AssignableRole): Promise<void>;
 
   /**
    * List pending invitations for a project owned by the caller. Reads

@@ -55,3 +55,52 @@ left out of that release because it sat outside its scope. The evidence is in `~
 - **Suggested fix:** warm the import once in a `beforeAll` (`await import('../layout')`) with its own longer timeout,
   so no single test pays for it. Or give this one test an explicit timeout (for example `it(…, 15_000)`). Prefer the
   `beforeAll`: it keeps the 5 s budget meaningful for the assertions themselves.
+
+## From the account-deletion residuals (v0.25.2)
+
+Found while v0.25.2 stopped the Share window's role change from re-adding removed members (2026-11-29). The SPERT
+admin tool's campaign record is `spert-admin-tool/ACCOUNT-DELETION-SHARED-PROJECTS.md` §11.
+
+### A kept local copy uploaded again can bring a deleted person's ID back into a project's history (known limit)
+
+- **What:** "Keep a local copy" (Settings › Storage) stores a cloud project in this browser with its `_changeLog`.
+  When that copy is uploaded to the cloud again, the new document keeps the old history, so the account IDs of
+  earlier actors come with it. An ID the SPERT admin tool replaced with `[deleted-user]` when it deleted that
+  account comes back in the new document if the copy was kept before the deletion.
+- **Where:** `src/lib/cloud-migration.ts` `migrateLocalToCloud`, then `FirestoreDriver.createProject`.
+- **What was measured (2026-11-29, at `fb8e641`):** the upload writes `owner`, `members` and `_originRef` as the
+  uploader's own, so only `_changeLog[].actor` carries other accounts. CFD shows the history nowhere, the cloud
+  export strips it, and a local import drops it. It is seen only by reading the document directly, or in a later
+  "Keep a local copy" of the uploaded project, which SPERT® SSV reads.
+- **Why it waited:** the owner's decision (2026-11-29): "Leave it, disclose it". Each change weighed would harm
+  SSV's evidence. Writing `[deleted-user]` over other actors labels living accounts as deleted. Dropping them lets a
+  copied project pass as the uploader's own. CFD cannot tell which accounts are deleted. The limit is disclosed in
+  the December legal edition instead.
+- **Suggested fix:** none in CFD while SSV relies on the history. If it is ever needed, it belongs on the server
+  side (an admin-tool sweep for deleted IDs), not in the upload.
+
+### The Share window's role menu is named by the member's raw account ID
+
+- **What:** each member's role menu has the accessible name "Role for <account ID>" rather than the member's name or
+  email, so a screen reader reads out a 28-character ID.
+- **Where:** `src/components/sharing-modal.tsx`, the role `<select>`'s `aria-label`.
+- **What was measured (2026-11-29):** the visible row shows the name or email (`useMemberProfiles`); only the
+  menu's accessible name uses the raw ID. Its `id` and `name` are present.
+- **Why it waited:** it is user-visible words and unrelated to v0.25.2's fix; the owner ruled it out of that
+  release.
+- **Suggested fix:** name it from the same display text as the row (for example "Role for Pat Lee"), falling back
+  to the email, then the ID. The words are the owner's to approve.
+
+### `emulator-tests/clone.test.ts` once reported "The client has already been terminated."
+
+- **What:** one `npm run shipgate` run on the v0.25.2 branch failed its emulator step with a single unhandled
+  rejection, `FirebaseError: The client has already been terminated.` (`failed-precondition`). Vitest attributed it
+  to `emulator-tests/clone.test.ts`, last test "a refused create rejects, and neither the copy nor an order is
+  written". Every test passed, but the unhandled error failed the run.
+- **Where:** most likely a write or read from that test still in flight when `afterEach(closeClients)` terminates
+  its client.
+- **What was measured (2026-11-29):** 1 of 7 emulator runs on the v0.25.2 branch. The next ship gate passed, and so
+  did a run of unmodified `fb8e641`. v0.25.2 does not touch `clone.test.ts` or the clone path.
+- **Why it waited:** it is outside v0.25.2's scope, and one sighting is too little to tell its cause.
+- **Suggested fix:** in that test, await the refused create's follow-up (the order write) before the test ends. Or
+  have `closeClients` wait for each client's pending writes (`waitForPendingWrites`) before `terminate`.

@@ -73,6 +73,7 @@ function createMockDriver(projects: Project[]): StorageDriver {
     flush: () => {},
     cancelPendingSaves: () => {},
     removeCollaborator: async () => {},
+    changeMemberRole: async () => {},
     listPendingInvites: async () => [],
     revokeInvite: async () => {},
     resendInvite: async () => {},
