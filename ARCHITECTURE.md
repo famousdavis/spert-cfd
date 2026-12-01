@@ -263,6 +263,26 @@ Two-tier legal consent model:
 
 Firebase is initialized from `NEXT_PUBLIC_FIREBASE_*` env vars. If not configured, sign-in UI is hidden and the app operates in local-only mode.
 
+### Invitation claim (v0.25.3, WI-3)
+
+On every auth resolution that keeps the user (Branch A and both arms of Branch B, **before** `setUser`),
+`AuthProvider` calls `claimPendingInvitationsAndNotify` (`src/lib/claim-pending-invitations.ts`), fire and forget.
+Its only guards are the `INVITATIONS_ENABLED` kill switch and a missing Functions instance; it never throws
+synchronously. The server decides who may claim. Until v0.25.3 an `emailVerified` guard stopped every Microsoft
+sign-in, which Firebase always marks unverified. The answer is exactly one window event: rows as
+`spert:models-changed` `{ claimed }` (every app's, unchanged), and no rows or a refusal as
+`spert:invite-claim-settled` (its name in `invite-claim-event.ts`, a module no test mocks; its detail type beside
+`ClaimPendingInvitationsResult` in `firebase.ts`).
+
+`useInvitationLanding` has six states: `idle`, `pre_auth`, `claiming`, `claimed`, `claimed_elsewhere` and
+`failed`. Rows are filed on the callable's appId `'spertcfd'`, never the consent id `'spert-cfd'`. Both events are
+gated on the invite key in `sessionStorage` (`spert:pendingInviteToken`), never on the state, because the answer can
+arrive while still `pre_auth`. Every outcome consumes the key. The 30 s timer runs from `claiming` only, so `pre_auth`
+keeps its key however long sign-in takes. A keyed mount with a user already signed in stays `idle` (ruling R18). The
+wording is in `claim-wording.ts`, apart from `mapInvitationError`. The banner is one `.sf-notice` whose variant
+follows the state, with a polite live region inside. The key is removed only by those outcomes, by the banner's "×"
+and by a user-initiated sign-out (`handleSignOut`, B-12); the startup `null` auth event leaves it.
+
 Firestore security rules are managed centrally for the shared `spert-suite` project (all SPERT apps). The canonical ruleset lives in the Landing Page repo and, since 2026-08-19, **deploys via CI on merge to that repo's `main`** rather than by Firebase Console paste-replace; a scheduled job compares the deployed rules against the file and fails on divergence. The `users/{uid}` consent collection is locked to owner-only access: `allow read, write: if isAuth() && request.auth.uid == uid`. Verified during v0.4.2 security audit.
 
 ### Sign-Out Paths and Cleanup Guarantees (v0.14.0)
