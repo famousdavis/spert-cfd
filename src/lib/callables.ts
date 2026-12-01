@@ -42,10 +42,14 @@ export async function callSendInvitationEmail(
 }
 
 /**
- * Argless by design (Lesson 26 + Q2). The `emailVerified` short-circuit
- * lives in AuthContext.claimPendingInvitationsAndNotify so there is one
- * source of truth for who is allowed to invoke this CF; threading the
- * user object through the wrapper would duplicate the guard.
+ * Argless by design (Lesson 26 + Q2): the server reads the caller from the
+ * ID token. Who may claim is the SERVER's decision (its provider allowlist,
+ * landing v2.5.34), not the client's. Until v0.25.3 this comment called an
+ * `emailVerified` short-circuit in AuthContext the "one source of truth for
+ * who is allowed to invoke this CF"; that guard stopped every Microsoft
+ * sign-in, which Firebase always marks unverified, and is gone (WI-3). The
+ * only caller is `claim-pending-invitations.ts`, which checks the kill switch
+ * and the Functions instance, and nothing else.
  */
 export async function callClaimPendingInvitations(): Promise<ClaimPendingInvitationsResult> {
   const r = await httpsCallable<

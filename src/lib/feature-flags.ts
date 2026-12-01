@@ -10,9 +10,13 @@
  *         AuthContext does not call claimPendingInvitations.
  *   On  → SharingModal renders the bulk-textarea UI + pending-invite
  *         list, and AuthContext fires claimPendingInvitations on
- *         every auth resolution.
+ *         every auth resolution that keeps the user signed in
+ *         (claim-pending-invitations.ts), for every provider.
  *
- * Stays OFF until the Landing Page Cloud Functions deploy is
- * validated and the CFD origins pass CORS preflight.
+ * ON in production since the Landing Page Cloud Functions were deployed
+ * and CFD's origins passed CORS preflight. (Until v0.25.3 this said it
+ * "stays OFF until" then, long after it was switched on.) Kept as a kill
+ * switch: off, the claim is never called and the invitation banner never
+ * leaves 'idle'.
  */
 export const INVITATIONS_ENABLED = true;

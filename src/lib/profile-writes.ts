@@ -23,8 +23,10 @@
  *
  * Both writes use `{ merge: true }` and are fire-and-forget. Errors
  * are logged but never thrown to the caller — this is a background
- * sync; an unverified Microsoft personal account or a transient
- * Firestore unavailability must not block sign-in.
+ * sync; a refused write or a transient Firestore unavailability must
+ * not block sign-in. (Until v0.25.3 this named "an unverified Microsoft
+ * personal account": personal Microsoft accounts cannot sign in to SPERT at
+ * all, and neither profile rule checks email verification.)
  *
  * Extraction note (Lesson 57): the canonical pattern is to split
  * extraction across two commits (create new module, then wire +

@@ -90,6 +90,17 @@ export interface ClaimPendingInvitationsResult {
   claimed: ClaimedInvitation[];
 }
 
+/**
+ * The detail of `spert:invite-claim-settled` (v0.25.3, WI-3): the claim's answer
+ * when it is NOT rows. `none`: the server found no pending invitation for the
+ * address (`email` is the signed-in address, or null). `error`: the callable
+ * rejected, `code` being its code (`functions/…`), or 'unknown'. Type only; the
+ * event's name lives in `./invite-claim-event`, a module no suite mocks.
+ */
+export type InviteClaimSettledDetail =
+  | { outcome: 'none'; email: string | null }
+  | { outcome: 'error'; code: string };
+
 export interface RevokeInviteResult {
   revoked: true;
 }
@@ -100,6 +111,10 @@ export interface ResendInviteResult {
 }
 
 // Callable invocations live in `./callables.ts` — see Lesson 61.
-// `functions` is exported above for that module's `requireFunctions()`
-// guard; nothing else in the app should import the Functions instance
-// directly.
+// `functions` is exported above for two readers, and only these two:
+// `./callables.ts`'s `requireFunctions()` guard, and the invitation claim
+// (`./claim-pending-invitations.ts`, v0.25.3), which checks it BEFORE calling,
+// so that a missing Functions instance means "no call and nothing dispatched"
+// rather than requireFunctions()'s code-less throw, which the claim would have
+// to report as a failure with code 'unknown'. Neither reader invokes it
+// directly; every call still goes through `./callables.ts`.

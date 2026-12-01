@@ -17,7 +17,9 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock('@/contexts/storage-context', () => ({ useStorage: () => ({ driver: { mode: h.mode } }) }));
 vi.mock('@/contexts/project-list-context', () => ({ useProjectList: () => ({ projects: [{ id: 'p1', name: 'Alpha' }] }) }));
-vi.mock('@/contexts/auth-context', () => ({ useAuth: () => ({ signInWithGoogle: vi.fn(), signInWithMicrosoft: vi.fn(), firebaseAvailable: true }) }));
+// `user: null` stated (v0.25.3, WI-3 contract note 29): the banner renders 'pre_auth' with a signed-in user as
+// 'claiming' (ruling R10, `user !== null`), so a mock without `user` would read as signed in.
+vi.mock('@/contexts/auth-context', () => ({ useAuth: () => ({ user: null, signInWithGoogle: vi.fn(), signInWithMicrosoft: vi.fn(), firebaseAvailable: true }) }));
 vi.mock('@/hooks/use-invitation-landing', () => ({ useInvitationLanding: () => ({ state: h.invite, dismiss: vi.fn() }) }));
 
 import { FirstRunBanner } from '../first-run-banner';

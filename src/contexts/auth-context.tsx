@@ -26,14 +26,13 @@ import {
   microsoftProvider,
   isFirebaseConfigured,
 } from '@/lib/firebase';
-import { callClaimPendingInvitations } from '@/lib/callables';
+import { claimPendingInvitationsAndNotify } from '@/lib/claim-pending-invitations';
 import { writeUserProfile } from '@/lib/profile-writes';
 import {
   TOS_VERSION,
   APP_ID,
   LS_TOS_WRITE_PENDING,
 } from '@/lib/constants';
-import { INVITATIONS_ENABLED } from '@/lib/feature-flags';
 import {
   hasAcceptedCurrentTos,
   recordLocalAcceptance,
@@ -134,50 +133,6 @@ async function checkReturningUserConsent(user: User): Promise<boolean> {
     console.error('Failed to check consent record:', (err as { code?: string }).code ?? 'unknown');
     return true;
   }
-}
-
-/**
- * Fire-and-forget call to the claimPendingInvitations Cloud Function.
- * Idempotent — safe on every auth resolution (Branch A and Branch B).
- * On success, dispatches a window-level `spert:models-changed` event
- * so any mounted hook (notably useInvitationLanding) can transition
- * to the claimed state. The CFD project list also updates
- * automatically because FirestoreDriver.onProjectListChange's
- * membership query fires when the function writes members.{uid}.
- * Failures are logged silently — the user can still claim later (or
- * reload).
- *
- * Gated behind INVITATIONS_ENABLED so flag-off builds skip the
- * callable entirely (also avoids a crash if the function is
- * unavailable for any reason).
- *
- * Also gated on `firebaseUser.emailVerified`: Microsoft personal-
- * account users (@outlook.com, @hotmail.com, @live.com) reach this
- * code with `emailVerified === false` until they verify out-of-band.
- * Calling the CF in that state throws `failed-precondition` on every
- * auth resolution. The error is logged silently, but firing thousands
- * of doomed CF invocations is wasteful and noisy. Skipping is safe —
- * the user re-enters this flow on the next sign-in (when their email
- * eventually verifies). See Lesson 26.
- */
-function claimPendingInvitationsAndNotify(firebaseUser: User): void {
-  if (!INVITATIONS_ENABLED) return;
-  if (!firebaseUser.emailVerified) return;
-  void callClaimPendingInvitations()
-    .then((data) => {
-      const claimed = data?.claimed ?? [];
-      if (claimed.length > 0 && typeof window !== 'undefined') {
-        window.dispatchEvent(
-          new CustomEvent('spert:models-changed', { detail: { claimed } }),
-        );
-      }
-    })
-    .catch((err) => {
-      console.error(
-        'claimPendingInvitations failed:',
-        (err as { code?: string }).code ?? (err as Error).message ?? 'unknown',
-      );
-    });
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {

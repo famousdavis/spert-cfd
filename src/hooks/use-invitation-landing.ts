@@ -15,6 +15,9 @@ import {
   SESSION_KEY,
   QUERY_PARAM,
 } from '@/lib/invite-capture';
+import { INVITE_CLAIM_SETTLED_EVENT } from '@/lib/invite-claim-event';
+import type { ClaimedInvitation, InviteClaimSettledDetail } from '@/lib/firebase';
+import { THIS_APP_ID, UNTITLED, appDisplayName } from '@/lib/claim-wording';
 
 /** Records that an invite link asked for Cloud (v0.19.0, DASH26 R26). */
 function requestCloudAtSignIn(): void {
@@ -37,51 +40,105 @@ function takeCloudRequest(): boolean {
   }
 }
 
-// Grace window for an unsigned-in invitee to complete sign-in before
-// we auto-dismiss the pre_auth banner. 30 seconds matches the suite
-// canonical (Lesson 59).
+// The last resort after sign-in (Lesson 7): with no answer from the claim
+// within this window, the banner says so. 30 seconds matches the suite. Since
+// v0.25.3 (WI-3 ruling R17) it runs ONLY from 'claiming'. Until then it ran
+// from 'pre_auth' (Lesson 59's walk-away dismissal) and deleted the invite key
+// 30 s after landing, so a first sign-in slower than that (the Terms, the
+// Microsoft popup, MFA) arrived with no key and its claim was never shown.
 const GRACE_MS = 30_000;
 
 export type InvitationLandingState =
   | { kind: 'idle' }
   | { kind: 'pre_auth'; tokenId: string }
-  | { kind: 'claimed'; modelNames: string[] };
-
-interface ClaimedDetail {
-  appId: string;
-  modelId: string;
-  modelName: string;
-}
+  | { kind: 'claiming'; tokenId: string }
+  | { kind: 'claimed'; modelNames: string[] }
+  | { kind: 'claimed_elsewhere'; apps: string[] }
+  | { kind: 'failed'; settled: InviteClaimSettledDetail | null };
 
 export interface ModelsChangedHandlerDeps {
   setState: (next: InvitationLandingState) => void;
   sessionStorage: Pick<Storage, 'getItem' | 'removeItem'>;
 }
 
+/**
+ * Files a `spert:models-changed` answer (v0.25.3, WI-3). The server claims every
+ * SPERT app's pending invitations for the address and returns them all, so the
+ * filter key is the callable's appId (`THIS_APP_ID`, 'spertcfd'), never the
+ * consent id ('spert-cfd'). Any row for this app is 'claimed', a blank or
+ * missing name showing as "Untitled" (ruling R9); otherwise
+ * 'claimed_elsewhere', its apps de-duplicated in claim order. `null` for no
+ * rows at all.
+ */
+export function fileClaimedRows(
+  rows: readonly Partial<ClaimedInvitation>[],
+): Extract<InvitationLandingState, { kind: 'claimed' | 'claimed_elsewhere' }> | null {
+  if (rows.length === 0) return null;
+  const mine = rows.filter((r) => r.appId === THIS_APP_ID);
+  if (mine.length > 0) {
+    return {
+      kind: 'claimed',
+      modelNames: mine.map((r) => (typeof r.modelName === 'string' && r.modelName.trim() ? r.modelName : UNTITLED)),
+    };
+  }
+  return { kind: 'claimed_elsewhere', apps: [...new Set(rows.map((r) => appDisplayName(String(r.appId))))] };
+}
+
+/**
+ * The sign-in edges: 'pre_auth' → 'claiming' when a user is signed in;
+ * 'claiming' → 'idle' when the user signs out (ruling R2). Anything else stays,
+ * so a settlement that arrived while still 'pre_auth' is never overwritten.
+ */
+export function authEdge(
+  state: InvitationLandingState,
+  signedIn: boolean,
+): InvitationLandingState | null {
+  if (state.kind === 'pre_auth' && signedIn) return { kind: 'claiming', tokenId: state.tokenId };
+  if (state.kind === 'claiming' && !signedIn) return { kind: 'idle' };
+  return null;
+}
+
+function consume(store: Pick<Storage, 'removeItem'>): void {
+  try {
+    store.removeItem(SESSION_KEY);
+  } catch {
+    // sessionStorage unavailable — non-fatal.
+  }
+}
+
 // Pure handler for `spert:models-changed`. Extracted from the hook so the
 // SESSION_KEY gate (Lesson 27) can be unit-tested without renderHook.
 //
-// The SESSION_KEY presence check MUST be the first line. Without it, a
-// user signing in normally (no invite link in this session) but with
-// claimable pending invitations would have the banner flipped into a
-// stale 'claimed' state — pending invites were claimed in a prior session
-// or just now via the standard sign-in path, and there is no banner to
-// show. The pending projects still appear in the project list either way.
+// The SESSION_KEY presence check MUST be the first line (kept by WI-3 ruling
+// R1). Without it, a user signing in normally (no invite link in this session)
+// but with claimable pending invitations would see a banner nobody asked for.
+// The claimed projects still appear in the project list either way. Gated on
+// the KEY, never the state: the claim fires before setUser, so its answer can
+// arrive while the hook is still 'pre_auth'.
 export function handleModelsChanged(
   evt: Event,
   deps: ModelsChangedHandlerDeps,
 ): void {
   if (!deps.sessionStorage.getItem(SESSION_KEY)) return;
-  const detail = (evt as CustomEvent<{ claimed?: ClaimedDetail[] }>).detail;
-  const claimed = detail?.claimed ?? [];
-  if (claimed.length === 0) return;
-  const names = claimed.map((c) => c.modelName).filter((n) => n.length > 0);
-  try {
-    deps.sessionStorage.removeItem(SESSION_KEY);
-  } catch {
-    // sessionStorage unavailable — non-fatal.
-  }
-  deps.setState({ kind: 'claimed', modelNames: names });
+  const detail = (evt as CustomEvent<{ claimed?: Partial<ClaimedInvitation>[] } | null>).detail;
+  const filing = fileClaimedRows(detail?.claimed ?? []);
+  if (filing === null) return;
+  consume(deps.sessionStorage);
+  deps.setState(filing);
+}
+
+// Pure handler for `spert:invite-claim-settled` (v0.25.3, WI-3): no rows, or
+// refused. Key-gated as above: without the link, a sign-in is never told that
+// no invitation was found (ruling R1).
+export function handleClaimSettled(
+  evt: Event,
+  deps: ModelsChangedHandlerDeps,
+): void {
+  if (!deps.sessionStorage.getItem(SESSION_KEY)) return;
+  const detail = (evt as CustomEvent<InviteClaimSettledDetail | null>).detail;
+  if (!detail) return;
+  consume(deps.sessionStorage);
+  deps.setState({ kind: 'failed', settled: detail });
 }
 
 /**
@@ -94,11 +151,23 @@ export function handleModelsChanged(
  *     next sign-in (only when no local projects exist — see below), and
  *     surface a 'pre_auth' state so the shell can render a banner with
  *     sign-in CTAs.
- *  2. Once the user signs in, AuthContext fires `spert:models-changed`
- *     (which we listen for here too). We transition to 'claimed' with
- *     the names of any newly-claimed projects, then clear sessionStorage.
+ *  2. Once the user signs in, 'pre_auth' becomes 'claiming'. AuthContext
+ *     has fired the claim (lib/claim-pending-invitations.ts), BEFORE
+ *     setUser, and its answer arrives as one of two window events, possibly
+ *     while this hook is still 'pre_auth':
+ *       `spert:models-changed`       → 'claimed' (rows for this app) or
+ *                                      'claimed_elsewhere' (rows, none here)
+ *       `spert:invite-claim-settled` → 'failed' (no rows, or refused)
+ *     Both are gated on the invite KEY, never the state, and each consumes
+ *     the key. With no answer 30 s after 'claiming' began, 'failed' with no
+ *     detail (the timeout wording).
  *  3. If the user dismisses the banner, the hook returns 'idle' until
- *     the next claim event.
+ *     the next claim event. Sign-out during 'claiming' also returns to
+ *     'idle', consuming the key (ruling R2).
+ *
+ * Six states since v0.25.3 (WI-3): idle, pre_auth, claiming, claimed,
+ * claimed_elsewhere, failed. Until then there were three, and every failed
+ * or missing claim simply made the banner disappear at sign-in.
  *
  * Behind INVITATIONS_ENABLED — short-circuits to 'idle' when the
  * flag is off, so production is unchanged.
@@ -170,6 +239,15 @@ export function useInvitationLanding({
       if (isCloudAvailable && localProjectCount === 0) requestCloudAtSignIn();
     }
 
+    // R18 (WI-3, documented, not fixed): a token found with a user ALREADY
+    // signed in stays 'idle'. That happens in stored Cloud mode, where the
+    // banner mounts only after auth, the cloud driver and the first list read,
+    // so the claim (fired before setUser) may already have answered with no
+    // one listening. Going to 'claiming' here would then time out to a false
+    // "couldn't confirm". Since SH-1 an existing account is added to the
+    // project directly when invited, so it essentially never holds a pending
+    // invitation: there is nothing to show, and the project is already listed.
+    // A late answer still files, because the listeners gate on the key.
     if (token && !user) {
       // Synchronizing React state with an external system
       // (sessionStorage + URL param), exactly the use case the React
@@ -181,62 +259,58 @@ export function useInvitationLanding({
     }
   }, [user, switchMode, isCloudAvailable, router, pathname, searchParams, localProjectCount]);
 
-  // 2) Listen for claim events dispatched by AuthContext. Delegates to
-  //    the pure handler above so the SESSION_KEY gate is unit-testable.
+  // 2) Listen for the claim's answer, dispatched by the claim module that
+  //    AuthContext calls. Delegates to the pure handlers above so the
+  //    SESSION_KEY gate is unit-testable. Handlers capture only the stable
+  //    setter.
   useEffect(() => {
     if (!INVITATIONS_ENABLED) return;
     if (typeof window === 'undefined') return;
-    const onChanged = (evt: Event) =>
-      handleModelsChanged(evt, {
-        setState,
-        sessionStorage: window.sessionStorage,
-      });
+    const deps = () => ({ setState, sessionStorage: window.sessionStorage });
+    const onChanged = (evt: Event) => handleModelsChanged(evt, deps());
+    const onSettled = (evt: Event) => handleClaimSettled(evt, deps());
     window.addEventListener('spert:models-changed', onChanged);
-    return () => window.removeEventListener('spert:models-changed', onChanged);
+    window.addEventListener(INVITE_CLAIM_SETTLED_EVENT, onSettled);
+    return () => {
+      window.removeEventListener('spert:models-changed', onChanged);
+      window.removeEventListener(INVITE_CLAIM_SETTLED_EVENT, onSettled);
+    };
   }, []);
 
-  // 3) Once the user signs in, clear a lingering 'pre_auth' state.
-  //    The claim either succeeded (the listener above will move us to
-  //    'claimed') or it failed silently inside AuthContext — in which
-  //    case the banner would otherwise strand a signed-in user on a
-  //    "you've been invited" banner with non-functional sign-in CTAs.
-  //    Functional setState avoids stomping on a 'claimed' state that
-  //    may have arrived first under any race ordering.
+  // 3) The sign-in edges (authEdge): 'pre_auth' → 'claiming' once the user is
+  //    set; 'claiming' → 'idle' if they sign out, consuming the key (R2; a
+  //    user-initiated sign-out has already removed it, B-12, but a sign-out
+  //    from outside has not). Until v0.25.3 the first edge went to 'idle', so
+  //    every claim that did not succeed made the banner vanish at sign-in.
+  //    Only 'pre_auth' moves, so a 'failed' that arrived first stays.
   useEffect(() => {
     if (!INVITATIONS_ENABLED) return;
-    if (!user) return;
-    // Functional setState; no-op when state is already the right
-    // shape. Same justification as the pre_auth setter above —
-    // synchronizing with an external system (auth state).
+    const edge = authEdge(state, user !== null);
+    if (edge === null) return;
+    if (edge.kind === 'idle') consume(sessionStorage);
+    // Synchronizing with an external system (auth state); the edge is null
+    // again once the new state is in, so this settles in one extra render.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setState((prev) => (prev.kind === 'pre_auth' ? { kind: 'idle' } : prev));
-  }, [user]);
+    setState(edge);
+  }, [user, state]);
 
-  // 4) Grace timer — auto-dismiss a stale pre_auth banner after
-  //    GRACE_MS so an invitee who lands on the page and walks away
-  //    without signing in doesn't see a stranded "you've been invited"
-  //    banner forever (Lesson 59). Effect 3 covers the signed-in path;
-  //    this effect covers the no-sign-in path.
+  // 4) The 30-second last resort, from 'claiming' ONLY (ruling R17). Fires only
+  //    when no answer came (Functions unavailable, a call that never
+  //    returned) and says so. The key is consumed BEFORE setState, so a reload
+  //    right after cannot replay the banner (Lesson 59). A settlement leaves
+  //    'claiming', and this effect's cleanup clears the timeout.
   //
-  //    SESSION_KEY MUST be consumed BEFORE setState so a reload
-  //    immediately after the timer fires doesn't replay pre_auth from
-  //    storage — without this, the user would see the banner reappear
-  //    with no way out short of clearing site data.
-  //
-  //    No 'failed' state in CFD's machine — transitions back to 'idle'
-  //    (matches the Forecaster design). The user's only recourse is to
-  //    re-click the original invite link.
+  //    'pre_auth' has no timer since v0.25.3: the invited banner stays until
+  //    its "×", and the key stays in sessionStorage for this tab, however long
+  //    the sign-in takes. Lesson 59's walk-away dismissal (a timer from
+  //    'pre_auth' that removed the key) is retired here; it deleted the key
+  //    of anyone whose first sign-in took longer than 30 s.
   useEffect(() => {
     if (!INVITATIONS_ENABLED) return;
-    if (state.kind !== 'pre_auth') return;
+    if (state.kind !== 'claiming') return;
     const timer = setTimeout(() => {
-      try {
-        sessionStorage.removeItem(SESSION_KEY);
-      } catch {
-        // sessionStorage unavailable — non-fatal; the in-memory
-        // state transition still happens.
-      }
-      setState({ kind: 'idle' });
+      consume(sessionStorage);
+      setState({ kind: 'failed', settled: null });
     }, GRACE_MS);
     return () => clearTimeout(timer);
   }, [state.kind]);
@@ -256,11 +330,7 @@ export function useInvitationLanding({
   return {
     state,
     dismiss: () => {
-      try {
-        sessionStorage.removeItem(SESSION_KEY);
-      } catch {
-        // sessionStorage unavailable — non-fatal.
-      }
+      consume(sessionStorage);
       setState({ kind: 'idle' });
     },
   };
