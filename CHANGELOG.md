@@ -2,6 +2,16 @@
 
 All notable changes to SPERT® CFD are documented here.
 
+## v0.25.5 — Security updates to supporting components (December 3, 2026)
+
+- **Next.js, the framework SPERT® CFD is built on, moved from 16.3.0 to 16.4.6.** That clears all 19 known Next.js advisories, 3 of them critical and 1 high. None of the 19 could be triggered by the way CFD uses Next.js. Each needs something CFD does not have, such as self-hosting, server actions, `use cache`, `next/image`, Edge routes or a Windows server. They are cleared now so that CFD matches the other SPERT® apps on 16.4.6 and takes one Next.js change instead of two.
+- **Next.js 16.4.6 has been public for 24 days, not the usual 60.** It was published on November 9, 2026, and completes the 60 days on January 8, 2027. This is a deliberate exception for parity across the suite, not the emergency exception, since nothing here was reachable. William approved it on December 3, 2026 ("Yes, all three"), relayed by the suite's dependency orchestrator.
+- **Five more components moved to patched versions that have been public for at least 60 days:** the image library sharp, source-map-js, and three parts of the Firebase command-line tools (the MCP SDK, hono and @hono/node-server). This clears 10 more advisories.
+- **The build tool Vite, used only by the test runner, moved to 8.1.6**, clearing 5 advisories. It was published on October 6, 2026 and completes the 60 days on December 5, so it is taken about a day early. It never ships with the app.
+- **In all, the known advisories in CFD's dependencies fell from 105 to 71, and those in what ships with the app from 29 to 8.** No version taken adds an advisory. The 8 that remain are in Firebase. Six are in a part of Firebase CFD never loads (the Realtime Database). Their fix completes its 60 days in late January. The other two concern features only a server uses, and Firebase does not yet accept the fixed version.
+- **Two development tools moved to newer releases that have been public for at least 60 days:** the complexity checker and the Node.js type definitions. Every function measures the same complexity under the new checker as under the old one.
+- **No behaviour changes.** Nothing about projects, snapshots or the cumulative flow diagram has changed.
+
 ## v0.25.4 — The Share window shows each member's email (December 3, 2026)
 
 - **Each member in the Share window now shows their email beneath their name.** Until now a member who had a name showed only the name, and the email appeared only for someone with no name. A name is whatever each person chooses to call themselves, so two people could look alike, and someone could take a colleague's name. Since December 3, 2026 the SPERT® Suite refuses to save a profile whose email is not the signed-in account's own. The email is therefore the part to trust, and it is always shown in full, wrapping onto a second line when it is long rather than being cut short. Someone whose name is their email shows it once. A member with no name shows the email, and one with neither still shows their account ID. Your own row still says "You".

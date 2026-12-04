@@ -36,10 +36,12 @@ const eslintConfig = defineConfig([
   // here to answer "where is this code hard to change safely?", and nothing else.
   // Measured at spert-forecaster on one day: the narrow rule found 10 findings,
   // `recommended` found 103, and the 103 was not the 10 plus signal — roughly 21
-  // were false positives for that codebase. Threshold 15 and plugin 4.0.3 match
-  // GanttApp, MyScrumBudget, spert-forecaster and spert-story-map, so this
-  // baseline stays comparable to theirs. spert-scheduler runs `recommended` and
-  // its number is NOT comparable.
+  // were false positives for that codebase. Threshold 15 and plugin 4.0.3 matched
+  // GanttApp, MyScrumBudget, spert-forecaster and spert-story-map at install, so
+  // this baseline stays comparable to theirs. spert-scheduler runs `recommended`
+  // and its number is NOT comparable. v0.25.5 moved the plugin to 4.2.2: every
+  // one of the 734 functions in src/ and emulator-tests/ measured the same score
+  // under both (threshold 0, inline directives off), so the 10 are unchanged.
   //
   // `files:` scopes the rule to TS/TSX by construction, which keeps
   // `scripts/*.mjs` outside it. `scripts/shipgate.mjs` is byte-identical across
