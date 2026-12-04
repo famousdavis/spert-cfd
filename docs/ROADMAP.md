@@ -79,18 +79,6 @@ admin tool's campaign record is `spert-admin-tool/ACCOUNT-DELETION-SHARED-PROJEC
 - **Suggested fix:** none in CFD while SSV relies on the history. If it is ever needed, it belongs on the server
   side (an admin-tool sweep for deleted IDs), not in the upload.
 
-### The Share window's role menu is named by the member's raw account ID
-
-- **What:** each member's role menu has the accessible name "Role for <account ID>" rather than the member's name or
-  email, so a screen reader reads out a 28-character ID.
-- **Where:** `src/components/sharing-modal.tsx`, the role `<select>`'s `aria-label`.
-- **What was measured (2026-11-29):** the visible row shows the name or email (`useMemberProfiles`); only the
-  menu's accessible name uses the raw ID. Its `id` and `name` are present.
-- **Why it waited:** it is user-visible words and unrelated to v0.25.2's fix; the owner ruled it out of that
-  release.
-- **Suggested fix:** name it from the same display text as the row (for example "Role for Pat Lee"), falling back
-  to the email, then the ID. The words are the owner's to approve.
-
 ### `emulator-tests/clone.test.ts` once reported "The client has already been terminated."
 
 - **What:** one `npm run shipgate` run on the v0.25.2 branch failed its emulator step with a single unhandled

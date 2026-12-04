@@ -11,7 +11,7 @@
 // spertsuite_profiles) already existed.
 //
 // The suite mirror matters because the cross-app invitation Cloud Function
-// resolves an invitee BY their spertsuite_profiles doc and then writes only
+// looks the invitee up in Firebase Auth (landing v2.6.3, SH-1) and writes only
 // members.{uid} — it never seeds a per-app profile. A member who has used
 // another SPERT app but never opened CFD has ONLY the suite doc.
 //

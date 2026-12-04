@@ -14,6 +14,7 @@ import { useStorage } from '@/contexts/storage-context';
 import { useModalEscape } from '@/lib/use-dismiss';
 import { useScrollLock } from '@/lib/use-scroll-lock';
 import { useMemberProfiles } from '@/lib/use-member-profiles';
+import { memberIdentity } from '@/lib/member-identity';
 import { UNNAMED_PROJECT } from '@/lib/cloud-load-guards';
 import { INVITATIONS_ENABLED } from '@/lib/feature-flags';
 import { parseBulkEmails } from '@/lib/parse-bulk-emails';
@@ -238,19 +239,25 @@ export function SharingModal({ projectId, onClose }: SharingModalProps) {
 
           {/* Member list */}
           <div className="mb-4 space-y-2">
-            {members.map((m) => (
+            {members.map((m) => {
+              // v0.25.4 (PB E2): the name, with the email beneath it. The
+              // email is the one field the rules bind to the account, so it
+              // wraps rather than truncates: its end is never hidden.
+              const who = memberIdentity(m.uid, user?.uid, memberProfiles[m.uid]);
+              return (
               <div
                 key={m.uid}
-                className="flex items-center justify-between rounded border border-gray-200 dark:border-gray-700 px-3 py-2 text-sm"
+                className="flex items-center justify-between gap-3 rounded border border-gray-200 dark:border-gray-700 px-3 py-2 text-sm"
               >
-                <span className="text-gray-700 dark:text-gray-200 truncate max-w-[180px]">
-                  {m.uid === user?.uid
-                    ? 'You'
-                    : memberProfiles[m.uid]?.displayName ||
-                      memberProfiles[m.uid]?.email ||
-                      m.uid}
-                </span>
-                <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-gray-700 dark:text-gray-200">{who.primary}</p>
+                  {who.secondary && (
+                    <p className="break-all text-xs text-gray-500 dark:text-gray-400">
+                      {who.secondary}
+                    </p>
+                  )}
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
                   {m.role === 'owner' ? (
                     <span className="rounded bg-blue-100 dark:bg-blue-900/30 px-2 py-0.5 text-xs text-blue-700 dark:text-blue-300">
                       Owner
@@ -264,7 +271,7 @@ export function SharingModal({ projectId, onClose }: SharingModalProps) {
                         onChange={(e) =>
                           handleChangeRole(m.uid, e.target.value as AssignableRole)
                         }
-                        aria-label={`Role for ${m.uid === user?.uid ? 'you' : m.uid}`}
+                        aria-label={`Role for ${who.primary}`}
                         className="rounded border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 px-1 py-0.5 text-xs"
                       >
                         <option value="editor">Editor</option>
@@ -272,6 +279,7 @@ export function SharingModal({ projectId, onClose }: SharingModalProps) {
                       </select>
                       <button
                         onClick={() => setRemoveUid(m.uid)}
+                        aria-label={`Remove ${who.primary}`}
                         className="rounded border border-red-200 dark:border-red-800 px-2 py-0.5 text-xs text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20"
                       >
                         Remove
@@ -284,7 +292,8 @@ export function SharingModal({ projectId, onClose }: SharingModalProps) {
                   )}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* Add UI — owner only. v0.12.2 (L-6): the legacy single-
@@ -544,6 +553,7 @@ function InvitationSection({
       <textarea
         id="sharing-bulk-emails"
         name="sharing-bulk-emails"
+        autoComplete="off"
         value={bulkEmails}
         onChange={(e) => setBulkEmails(e.target.value)}
         placeholder="alice@example.com, bob@example.com&#10;carol@example.com"

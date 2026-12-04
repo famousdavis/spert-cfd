@@ -3,16 +3,23 @@
 // See LICENSE file in the project root for full license text.
 
 /**
- * User-profile writes for cross-app email→uid resolution. Mirrors the
- * same payload into two Firestore collections:
+ * User-profile writes. Mirrors the same payload into two Firestore
+ * collections:
  *
- *   - PROFILES_COL (`spertcfd_profiles`) — this app's own profile
- *     row. Powers the in-app sharing UI's email lookups when the
- *     user invites a collaborator who has previously signed in here.
- *   - `spertsuite_profiles` — suite-wide row, written so cross-app
- *     invitations from the other SPERT apps (AHP, Gantt, Scheduler,
- *     MyScrumBudget, Forecaster, ...) can resolve email→uid via the
- *     shared spert-suite Firebase project. Added v0.9.0.
+ *   - PROFILES_COL (`spertcfd_profiles`) — this app's own profile row.
+ *     The sharing window's member list reads it by uid for each
+ *     member's name and email (use-member-profiles.ts).
+ *   - `spertsuite_profiles` — the suite-wide mirror (v0.9.0); the
+ *     member list falls back to it for someone who has not signed in
+ *     here.
+ *
+ * Nothing resolves an email to a uid from either row: since landing
+ * v2.6.3 (SH-1) the invitation function looks the invitee up in
+ * Firebase Auth, because a profile is self-written. Since landing
+ * v2.15.13 (A-03) the rules refuse a profile write whose email is not
+ * the signed-in account's own; the display name is still the person's
+ * own choice. (Until v0.25.4 this header said the rows existed for
+ * email→uid resolution.)
  *
  * displayName is denormalized at write time so Microsoft AD's
  * "Last, First Middle" convention becomes "First Middle Last"
