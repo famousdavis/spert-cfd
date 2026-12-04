@@ -1,6 +1,6 @@
 {
   "name": "spert-cfd",
-  "version": "0.25.4",
+  "version": "0.25.5",
   "private": true,
   "engines": {
     "node": "24.x"
@@ -28,7 +28,7 @@
     "firebase": "12.12.1",
     "lucide-react": "1.47.0",
     "nanoid": "5.1.16",
-    "next": "16.3.0",
+    "next": "16.4.6",
     "react": "19.2.5",
     "react-dom": "19.2.5",
     "recharts": "3.10.1"
@@ -40,13 +40,13 @@
     "@tailwindcss/postcss": "4.3.3",
     "@testing-library/jest-dom": "6.10.0",
     "@testing-library/react": "16.3.3",
-    "@types/node": "24.13.5",
+    "@types/node": "24.19.1",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
     "@vitest/coverage-v8": "4.1.5",
     "eslint": "9.39.5",
     "eslint-config-next": "16.3.0",
-    "eslint-plugin-sonarjs": "4.0.3",
+    "eslint-plugin-sonarjs": "4.2.2",
     "firebase-tools": "15.22.0",
     "jsdom": "29.1.1",
     "postcss": "8.5.23",
@@ -57,6 +57,6 @@
   "overrides": {
     "protobufjs": "^7.6.5",
     "@grpc/grpc-js": "~1.9.16",
-    "vite": "^8.0.16"
+    "vite": "8.1.6"
   }
 }
