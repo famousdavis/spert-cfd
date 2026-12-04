@@ -26,9 +26,10 @@ export interface MemberProfile {
  *   1. `spertcfd_profiles/{uid}` — written by this app's own sign-in.
  *   2. `spertsuite_profiles/{uid}` — the cross-app mirror, written alongside
  *      (1) by `writeUserProfile`, and the ONLY record that exists for a member
- *      added through the cross-app invitation Cloud Function. That function
- *      resolves an invitee BY their suite profile and then writes only
- *      `members.{uid}` on the project; it never seeds a per-app profile.
+ *      added through the cross-app invitation Cloud Function, which looks the
+ *      invitee up in Firebase Auth (landing v2.6.3, SH-1) and writes only
+ *      `members.{uid}`; it never seeds a per-app profile. (Until v0.25.4 this
+ *      said the function resolved an invitee by their suite profile.)
  *
  * Tier 2 is consulted only when tier 1 misses, so a member who has signed into
  * SPERT CFD costs exactly one read. `firestore.rules` already permits `get` on

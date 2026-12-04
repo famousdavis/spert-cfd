@@ -167,7 +167,8 @@ describe('each window over a waiting import preview', () => {
     const onClose = vi.fn();
     overPreview(<SharingModal projectId="p1" onClose={onClose} />);
     await act(async () => {});
-    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    // v0.25.4: Remove is named for the member; with no profile, by the uid.
+    fireEvent.click(screen.getByRole('button', { name: 'Remove u2' }));
     expect(screen.getByRole('alertdialog')).toBeTruthy();
     await escape();
     expect(screen.queryByRole('alertdialog')).toBeNull();
