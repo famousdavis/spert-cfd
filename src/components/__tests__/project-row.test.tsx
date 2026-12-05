@@ -119,6 +119,52 @@ describe('the tile', () => {
   });
 });
 
+describe('Leave in Delete\'s slot (v0.25.8, A-01 tile Leave)', () => {
+  const member = { access: tileAccess('cloud', 'editor', 2), onLeave: vi.fn() };
+
+  it('with onLeave, the name row ends in Leave, named as Delete is, and the tile has no Delete', () => {
+    const props = renderTile(member);
+    const leave = screen.getByRole('button', { name: 'Leave Alpha' }) as HTMLButtonElement;
+    const nameRow = (document.querySelector('li[data-tile="true"]') as HTMLElement).firstElementChild as HTMLElement;
+    expect(nameRow.lastElementChild?.contains(leave)).toBe(true);
+    expect(leave.title).toBe('Leave project');
+    expect(leave.disabled).toBe(false);
+    expect(screen.queryByRole('button', { name: /^Delete / })).toBeNull();
+    fireEvent.click(leave);
+    expect(props.onLeave).toHaveBeenCalledWith('p1');
+    expect(props.onDelete).not.toHaveBeenCalled();
+  });
+
+  it('the revealed row holds no Leave', () => {
+    renderTile(member);
+    const reveal = document.querySelector(`.${REVEAL.split(' ')[0]}.opacity-0`) as HTMLElement;
+    expect([...reveal.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Export Alpha', 'Edit Alpha', 'Clone Alpha', 'Archive Alpha', 'Tile color for Alpha: No color',
+    ]);
+  });
+
+  it('tab order: the name, Leave, then the revealed row', () => {
+    renderTile(member);
+    const tile = document.querySelector('li[data-tile="true"]') as HTMLElement;
+    const stops = [...tile.querySelectorAll<HTMLElement>('*')].filter((el) => el.tabIndex >= 0);
+    expect(stops.map((b) => b.getAttribute('aria-label'))).toEqual(['Open CFD for Alpha (Shared)', 'Leave Alpha', 'Export Alpha', 'Edit Alpha', 'Clone Alpha', 'Archive Alpha', 'Tile color for Alpha: No color']);
+  });
+
+  it('while a Leave is out: "Leaving…", and Leave disabled in the slot', () => {
+    renderTile({ ...member, leaving: true });
+    expect(screen.getByText('Leaving…')).toBeTruthy();
+    const leave = screen.getByRole('button', { name: 'Leave Alpha' }) as HTMLButtonElement;
+    expect(leave.disabled).toBe(true);
+    expect(leave.title).toBe('Leaving…');
+  });
+
+  it('without onLeave a cloud editor keeps the disabled Delete (the fallback where Leave cannot be offered)', () => {
+    renderTile({ access: tileAccess('cloud', 'editor', 2) });
+    expect((screen.getByRole('button', { name: 'Delete Alpha' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: /^Leave / })).toBeNull();
+  });
+});
+
 describe('Clone (v0.19.0, DASH26 R1b)', () => {
   it('comes after Edit in the revealed row (Archive and Tile color follow it since v0.21.0), named for its project and titled "Clone project"; it calls with the id', () => {
     const props = renderTile();

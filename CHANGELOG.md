@@ -2,6 +2,15 @@
 
 All notable changes to SPERT® CFD are documented here.
 
+## v0.25.8 — Leave is on the project's tile, where Delete is (December 5, 2026)
+
+- **Leave is now on the project's tile, where Delete is for its owner.** On a project someone shared with you, the **Leave project** button (a door with an arrow) now sits at the end of the project's name, where the owner sees Delete. It is always shown, not only when you point at the tile. Until now it was among the buttons that appear on hover, and the place where you would look to take a project off your list held a greyed-out Delete you could not use.
+- **A tile shows Delete or Leave, never both.** The owner, and everyone using local storage, still see Delete in that place, unchanged. Whoever is recorded as the project's owner is the one who keeps Delete.
+- **Leaving works exactly as before.** It asks first, takes the project off your list, and says "You left “‹name›”." If it cannot be done, it says why and changes nothing.
+- **Focus goes back to Leave when you cancel, or when leaving fails,** as it goes back to Delete when you cancel a delete. Screen readers now hear the button as "Leave ‹name›", in the same pattern as "Delete ‹name›".
+- **Under the hood.** No new kind of write and no security rules change: the button reaches the same Leave as v0.25.7. The greyed-out Delete's explanation stays only as a safeguard for a project with no recorded owner, which the rules do not allow, so the tile never offers a Delete the server would refuse.
+- **Tests.** 1,505 tests in all (15 more than before). Before measuring, it was predicted which new tests would fail on v0.25.7 and that all would pass here. No dependency, Firestore rules or legal-document change.
+
 ## v0.25.7 — You can leave a project shared with you (December 5, 2026)
 
 - **You can now leave a project someone shared with you.** Until now a shared project stayed on your list until its owner took you off it, and the only way to ask was outside the app. A project you are an editor or a viewer of now has a **Leave project** button (a door with an arrow) among the buttons that appear on its tile. It asks first: "You will no longer see “‹name›” or be able to open it. Its owner can add you back at any time, without asking you." Leave project takes the project off your list at once and says "You left “‹name›”." If it was the project open on the CFD tab, the next project in your list opens instead, as after a delete. The project itself, its snapshots and everyone else's access are untouched.

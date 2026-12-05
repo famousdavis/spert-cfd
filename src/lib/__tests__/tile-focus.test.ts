@@ -44,6 +44,17 @@ describe('findTileControl / resolveFocusTarget', () => {
     expect(findTileControl(root, 'gone', 'open')).toBeNull();
   });
 
+  it('finds Leave by its name (v0.25.8, ruling A-2)', () => {
+    const root = document.createElement('div');
+    root.innerHTML = `
+      <li data-tile="true" data-project-id="m">
+        <h3><button aria-label="Open CFD for Leave plans (Shared)"></button></h3>
+        <button aria-label="Leave Leave plans"></button>
+      </li>`;
+    expect(findTileControl(root, 'm', 'leave')?.getAttribute('aria-label')).toBe('Leave Leave plans');
+    expect(findTileControl(grid(), 'p2', 'leave')).toBeNull();
+  });
+
   it('resolves "new" to New Project and a tile target to its control', () => {
     const root = grid();
     const newProject = document.createElement('button');

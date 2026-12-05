@@ -4,7 +4,14 @@
 
 import type { ProjectListItem, ProjectMemberRole, StorageMode } from './storage-driver';
 
-/** Why Delete is disabled for an editor or a viewer (the mock-up's words, DASH26 O5). */
+/**
+ * Why Delete is disabled for an editor or a viewer (the mock-up's words, DASH26 O5).
+ * Since v0.25.8 (A-01 tile Leave) a member who is not the owner field gets
+ * Leave in Delete's slot instead, so these words show only where Leave cannot
+ * be offered: no string `owner` on the project, or the owner field holding a
+ * member role. The A-01 rules make both unreachable. The guard stays so the
+ * tile never offers a Delete the server refuses (ruling A-0).
+ */
 export const OWNER_ONLY_DELETE_REASON =
   "Only the project's owner can delete it. To take it off your list, leave it.";
 /** Why Edit is disabled for a viewer. */

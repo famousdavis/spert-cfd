@@ -11,7 +11,7 @@
 // compared as TEXT. A selector built from a name would throw on a name holding
 // `"` and find nothing for one holding `\`.
 
-export type TileControl = 'open' | 'edit' | 'delete' | 'archive' | 'unarchive';
+export type TileControl = 'open' | 'edit' | 'delete' | 'leave' | 'archive' | 'unarchive';
 
 /**
  * v0.21.0 (DASH26 R2, O58, O61): an archived tile's name button says
@@ -27,6 +27,8 @@ const MATCH: Record<Exclude<TileControl, 'unarchive'>, (label: string) => boolea
   open: (l) => l.startsWith('Open CFD for ') || l.startsWith(OPEN_UNARCHIVE),
   edit: (l) => l.startsWith('Edit '),
   delete: (l) => l.startsWith('Delete '),
+  // v0.25.8 (A-01 tile Leave, ruling A-2): Leave, in Delete's slot, takes focus back as Delete does.
+  leave: (l) => l.startsWith('Leave '),
   archive: (l) => l.startsWith('Archive '),
 };
 
