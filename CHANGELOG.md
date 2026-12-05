@@ -2,6 +2,13 @@
 
 All notable changes to SPERT® CFD are documented here.
 
+## v0.25.6 — The Remove confirmation names the member (December 5, 2026)
+
+- **Removing someone from a project now shows who you are removing.** Until now the confirmation said only "This person will lose access to the project.", so an owner who clicked Remove on the wrong row could not see that before confirming. It now shows the member as their row in the Share window does: the name on its own line, then the email beneath it, then the same sentence as before.
+- **The email is shown in full and on its own line.** A name is whatever each person chooses to call themselves, but the SPERT® Suite only saves an email that belongs to the signed-in account, so the email is the part to trust. On a line of its own, in the same style as in the Share window, it cannot be confused with a name that merely looks like an email. A long email wraps onto a second line rather than being cut short or running out of the box. A member whose name is their email, or who has no name, shows the email once. A member with neither shows their account ID, exactly as their row does.
+- **Under the hood.** The confirmation's wording comes from the same `memberIdentity()` as the row, so the two cannot disagree. The shared confirmation box now accepts formatted text as well as plain text. The other three confirmations (deleting a project, replacing projects on import and revoking an invitation) still pass plain text and render exactly as before: their markup was compared before and after, byte for byte.
+- **Tests.** 1,448 tests in all (5 more than before). Four check what the confirmation shows for each kind of member, and one that confirming still removes the member whose row was clicked. Before measuring, it was predicted that the first four would fail on v0.25.5 and the fifth pass. They did. Putting the old sentence back turned exactly those four red. No dependency, Firestore rules or legal-document change.
+
 ## v0.25.5 — Security updates to supporting components (December 3, 2026)
 
 - **Next.js, the framework SPERT® CFD is built on, moved from 16.3.0 to 16.4.6.** That clears all 19 known Next.js advisories, 3 of them critical and 1 high. None of the 19 could be triggered by the way CFD uses Next.js. Each needs something CFD does not have, such as self-hosting, server actions, `use cache`, `next/image`, Edge routes or a Windows server. They are cleared now so that CFD matches the other SPERT® apps on 16.4.6 and takes one Next.js change instead of two.

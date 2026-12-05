@@ -4,14 +4,19 @@
 
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { useModalEscape } from '@/lib/use-dismiss';
 import { useScrollLock } from '@/lib/use-scroll-lock';
 import { X } from 'lucide-react';
 
 interface ConfirmDialogProps {
   title: string;
-  message: string;
+  /**
+   * Plain text, or inline content (v0.25.6: the sharing window's removal
+   * names the member). It renders inside a `<p>`, so pass only phrasing
+   * content (`<span>`s); a string renders exactly as it always has.
+   */
+  message: ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
   variant?: 'default' | 'danger';
