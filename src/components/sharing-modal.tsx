@@ -14,7 +14,7 @@ import { useStorage } from '@/contexts/storage-context';
 import { useModalEscape } from '@/lib/use-dismiss';
 import { useScrollLock } from '@/lib/use-scroll-lock';
 import { useMemberProfiles } from '@/lib/use-member-profiles';
-import { memberIdentity } from '@/lib/member-identity';
+import { memberIdentity, type MemberIdentity } from '@/lib/member-identity';
 import { UNNAMED_PROJECT } from '@/lib/cloud-load-guards';
 import { INVITATIONS_ENABLED } from '@/lib/feature-flags';
 import { parseBulkEmails } from '@/lib/parse-bulk-emails';
@@ -324,7 +324,11 @@ export function SharingModal({ projectId, onClose }: SharingModalProps) {
       {removeUid && (
         <ConfirmDialog
           title="Remove collaborator"
-          message="This person will lose access to the project."
+          message={
+            <RemoveMemberMessage
+              who={memberIdentity(removeUid, user?.uid, memberProfiles[removeUid])}
+            />
+          }
           confirmLabel="Remove"
           variant="danger"
           onConfirm={handleRemoveConfirm}
@@ -332,6 +336,31 @@ export function SharingModal({ projectId, onClose }: SharingModalProps) {
         />
       )}
     </div>
+  );
+}
+
+// ─── RemoveMemberMessage ───────────────────────────────────
+// v0.25.6: the removal confirmation names the member, as the row the owner
+// clicked shows them. Before this it read only "This person will lose access
+// to the project.", so a click on the wrong row could not be seen before
+// confirming. It takes `memberIdentity`'s output and nothing else: the name
+// on its own line, wrapped and never truncated, then the email beneath it in
+// the row's own classes (PB E2, R-E2C-1), because the name is self-chosen and
+// only the email is bound to the account. On separate lines a name cannot
+// occupy the email's place, as it could in "Remove Bob (alice@…)?".
+function RemoveMemberMessage({ who }: { who: MemberIdentity }) {
+  return (
+    <>
+      <span className="block break-words font-medium text-gray-900 dark:text-gray-100">
+        {who.primary}
+      </span>
+      {who.secondary && (
+        <span className="block break-all text-xs text-gray-500 dark:text-gray-400">
+          {who.secondary}
+        </span>
+      )}
+      <span className="mt-2 block">This person will lose access to the project.</span>
+    </>
   );
 }
 
