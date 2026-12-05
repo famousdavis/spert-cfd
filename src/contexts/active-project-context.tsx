@@ -84,7 +84,7 @@ export function useActiveProject() {
 }
 
 export function ActiveProjectProvider({ children }: { children: ReactNode }) {
-  const { activeProjectId, projectUpdateKey, projects, importedActiveProject } = useProjectList();
+  const { activeProjectId, projectUpdateKey, projects, importedActiveProject, isLeaving } = useProjectList();
   const { driver } = useStorage();
   const [project, setProject] = useState<Project | null>(null);
   const [storageFull, setStorageFull] = useState(false);
@@ -163,6 +163,12 @@ export function ActiveProjectProvider({ children }: { children: ReactNode }) {
     if (driver.mode !== 'cloud') return;
     const handleAccessRevoked = (e: Event) => {
       const custom = e as CustomEvent<{ id: string }>;
+      // v0.25.7 (A-01): a project this person is leaving is not emptied here.
+      // Its listener is refused once the Leave lands, and that can come
+      // before the Leave's own answer; ProjectListContext then moves the open
+      // project on, so the CFD tab is never left blank in between. After that
+      // move this id is no longer the active one, so a later event is ignored.
+      if (isLeaving(custom.detail.id)) return;
       if (custom.detail.id === activeProjectId) {
         setProject(null);
         // TODO (L1 / future): surface a user-visible message once a
@@ -173,7 +179,7 @@ export function ActiveProjectProvider({ children }: { children: ReactNode }) {
     return () => {
       window.removeEventListener('spert:project-access-revoked', handleAccessRevoked);
     };
-  }, [driver.mode, activeProjectId]);
+  }, [driver.mode, activeProjectId, isLeaving]);
 
   // Flush pending writes on unmount
   useEffect(() => {

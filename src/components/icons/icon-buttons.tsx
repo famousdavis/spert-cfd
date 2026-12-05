@@ -117,6 +117,33 @@ export function ShareIconButton(props: IconButtonProps) {
   );
 }
 
+/**
+ * Leave project (v0.25.7, A-01): a door with an arrow out (lucide's log-out
+ * glyph), offered only to a member who is not the owner. Red, as Delete: it
+ * takes the project off this person's list.
+ */
+export function LeaveIconButton(props: IconButtonProps) {
+  return (
+    <IconButton hue={ICON_HUE_RED} {...props}>
+      <svg
+        width={ICON_GLYPH_SIZE}
+        height={ICON_GLYPH_SIZE}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.25"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+        <polyline points="16 17 21 12 16 7" />
+        <line x1="21" y1="12" x2="9" y2="12" />
+      </svg>
+    </IconButton>
+  );
+}
+
 /** Clone (v0.19.0, DASH26 R1b): never disabled; every role that can see a project can copy it (O9). */
 export function CloneIconButton(props: IconButtonProps) {
   return (

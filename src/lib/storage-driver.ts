@@ -255,6 +255,19 @@ export interface StorageDriver {
   changeMemberRole(projectId: string, userId: string, role: AssignableRole): Promise<void>;
 
   /**
+   * Leave a project shared with you (v0.25.7, A-01): take your own entry out
+   * of `members`. Cloud: a transaction that reads the project fresh, refuses
+   * (`LeaveRefusedError`) when you are its `owner` field or not a key of
+   * `members`, then writes exactly `members.<your uid>: deleteField()` and
+   * nothing else (the rules refuse a Leave that touches any other field).
+   * A save of the project still waiting (200 ms) is held out of its timer
+   * while the Leave runs: dropped when the Leave is made, put back unchanged
+   * when it is refused. Offline, the transaction fails at once (`unavailable`).
+   * Local: rejects, and nothing changes (sharing is cloud-only).
+   */
+  leaveProject(projectId: string): Promise<void>;
+
+  /**
    * List pending invitations for a project owned by the caller. Reads
    * spertsuite_invitations directly via the owner-branch security rule
    * (inviterUid == request.auth.uid). Returns only status === 'pending'.
