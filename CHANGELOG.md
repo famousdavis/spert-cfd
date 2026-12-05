@@ -2,6 +2,15 @@
 
 All notable changes to SPERT® CFD are documented here.
 
+## v0.25.7 — You can leave a project shared with you (December 5, 2026)
+
+- **You can now leave a project someone shared with you.** Until now a shared project stayed on your list until its owner took you off it, and the only way to ask was outside the app. A project you are an editor or a viewer of now has a **Leave project** button (a door with an arrow) among the buttons that appear on its tile. It asks first: "You will no longer see “‹name›” or be able to open it. Its owner can add you back at any time, without asking you." Leave project takes the project off your list at once and says "You left “‹name›”." If it was the project open on the CFD tab, the next project in your list opens instead, as after a delete. The project itself, its snapshots and everyone else's access are untouched.
+- **Only someone else's project can be left.** The owner never sees the button: an owner leaving would leave the project with no owner. Nor does anyone in local storage, where there is nothing to leave.
+- **If it cannot be done, it says why and changes nothing.** For example "You couldn’t leave “‹name›”: the server could not be reached. Nothing was changed." when you are offline. A rename you made a moment before is still saved in that case.
+- **The greyed-out Delete now points to Leave.** An editor or viewer who hovers over it reads "Only the project's owner can delete it. To take it off your list, leave it." It used to say to ask the owner to stop sharing it.
+- **Under the hood.** Leaving removes only your own entry from the project's member list, in one transaction that first reads the project fresh. It needs the SPERT® Suite's updated security rules (landing v2.15.14), which allow exactly that and nothing more. A save of the project still waiting to be sent is held while you leave: dropped once you have left, sent as usual if leaving fails. Your tile colour, archive setting and place in the order are kept for the project, as when an owner removes you.
+- **Tests.** 1,490 tests in all (42 more than before), and 66 against the Firestore emulator (7 more). Before measuring, it was predicted that the new tests would fail on v0.25.6 and pass here. All did, except two that check something already true there: no Leave in local mode, and an owner's removal still closing an open project. Three deliberate breaks each turned exactly their own tests red: offering Leave by role instead of by owner, adding a second field to the write, and deleting the project instead of taking it off the list. No dependency or legal-document change.
+
 ## v0.25.6 — The Remove confirmation names the member (December 5, 2026)
 
 - **Removing someone from a project now shows who you are removing.** Until now the confirmation said only "This person will lose access to the project.", so an owner who clicked Remove on the wrong row could not see that before confirming. It now shows the member as their row in the Share window does: the name on its own line, then the email beneath it, then the same sentence as before.

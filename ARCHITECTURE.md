@@ -219,9 +219,20 @@ MetricsPeriod (discriminated union, uses `kind` not `type`)
 - `spertcfd_settings/{uid}` — per-user preferences: `projectOrder` and, since v0.21.0, `projectPrefs` (each person's own tile colour and archive per project; the rules, landing v2.14.3, check keys only)
 
 **Writes of `members` (v0.25.2).** The client never writes a whole `members` map it read earlier. A member's role
-changes through `FirestoreDriver.changeMemberRole` and a member leaves through `removeCollaborator`: both run a
-transaction that reads the project fresh, check the caller is still the owner, and write the one key
-(`members.<uid>`) plus `updatedAt`. `changeMemberRole` also refuses a member no longer in `members`; a bare
+changes through `FirestoreDriver.changeMemberRole` and the owner removes a member through `removeCollaborator`: both
+run a transaction that reads the project fresh, check the caller is still the owner, and write the one key
+(`members.<uid>`) plus `updatedAt`. Since v0.25.7 (A-01) a member who is not the owner removes themselves through
+`leaveProject`: a transaction that reads fresh, refuses the `owner` FIELD (not the role) and a uid that is not a
+key of `members`, then writes exactly `members.<uid>: deleteField()` and nothing else, no `updatedAt` (landing
+c45ff63's Leave rule refuses any other affected key). A save of the project still in its 200 ms timer is held
+out while it runs: dropped once the Leave is made, put back unchanged if it is refused. `ProjectListContext`
+then takes the project off the list without the cloud delete (the rules refuse a non-owner's) and moves the open
+project on as after a delete, leaving the person's colour, archive and order. The project's own listener is
+refused once the Leave lands (measured: 12 of 12 times 1 to 3 ms after the transaction resolves); the
+`spert:project-access-revoked` handler ignores an id being left, so the CFD tab is never emptied in between,
+whichever comes first. Offered on the tile by `leaveOffered` (`tile-access.ts`). Pinned by
+`emulator-tests/leave-project.test.ts`, `src/lib/__tests__/firestore-driver-leave.test.ts` and
+`src/contexts/__tests__/leave-project.test.tsx`. `changeMemberRole` also refuses a member no longer in `members`; a bare
 field-path write would bring that member back. `createProject` writes the constant `{ [uid]: 'owner' }` on a new
 document only, and `saveProject` never writes `members`. Invitations add members server-side (the landing-page
 Cloud Functions), by field path. Until v0.25.2 the sharing window wrote its own copy of the map with

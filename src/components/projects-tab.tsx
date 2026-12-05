@@ -17,6 +17,7 @@ import { useStorage } from '@/contexts/storage-context';
 import { UNNAMED_PROJECT } from '@/lib/cloud-load-guards';
 import { cloneSource } from '@/lib/clone-project';
 import { isStorageFullError, STORAGE_FULL_MESSAGE } from '@/lib/storage-errors';
+import { LEAVE_CONFIRM_TITLE, leaveConfirmBody, leaveFailedText, leftText } from '@/lib/leave-project';
 import { exportFilename, exportAllFilename, downloadFile } from '@/lib/download';
 import { projectStats as statsOf, type ProjectStats } from '@/lib/project-tile-meta';
 import { findTileControl, focusAfterTileLeaves, resolveFocusTarget, type TileFocusTarget } from '@/lib/tile-focus';
@@ -62,6 +63,8 @@ export function ProjectsTab({ onOpenInCfd, onOpenSample }: ProjectsTabProps) {
     loadSampleProject,
     cloneProject,
     deleteProject,
+    leaveProject,
+    leavingIds,
     renameProject,
     moveProject,
   } = useProjectList();
@@ -77,6 +80,8 @@ export function ProjectsTab({ onOpenInCfd, onOpenSample }: ProjectsTabProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  // v0.25.7 (A-01): the project whose Leave confirmation is open.
+  const [leaveConfirmId, setLeaveConfirmId] = useState<string | null>(null);
   const [focusRequest, setFocusRequest] = useState<{ target: TileFocusTarget } | null>(null);
   const [sharingProjectId, setSharingProjectId] = useState<string | null>(null);
   const [projectStats, setProjectStats] = useState<Map<string, ProjectStats>>(new Map());
@@ -87,11 +92,14 @@ export function ProjectsTab({ onOpenInCfd, onOpenSample }: ProjectsTabProps) {
   const [cloneStatus, setCloneStatus] = useState('');
   const cloneStatusTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(cloneStatusTimer.current), []);
+  // v0.25.7 (A-01): "You left “X”.", in its own polite line, as Clone's.
+  const [leaveStatus, setLeaveStatus] = useState('');
 
-  // Every failure alert clears the clone's words (O19).
+  // Every failure alert clears the clone's words (O19), and a Leave's.
   const showError = useCallback((text: string) => {
     window.clearTimeout(cloneStatusTimer.current);
     setCloneStatus('');
+    setLeaveStatus('');
     setUiError(text);
   }, []);
 
@@ -133,7 +141,7 @@ export function ProjectsTab({ onOpenInCfd, onOpenSample }: ProjectsTabProps) {
   const requestFocus = useCallback((target: TileFocusTarget) => setFocusRequest({ target }), []);
   const archiveView = useProjectArchive({
     projects,
-    dialogOpen: [dialog, deleteConfirmId, sharingProjectId].some((open) => open !== null),
+    dialogOpen: [dialog, deleteConfirmId, leaveConfirmId, sharingProjectId].some((open) => open !== null),
     onOpenInCfd,
     requestFocus,
     showError,
@@ -307,6 +315,30 @@ export function ProjectsTab({ onOpenInCfd, onOpenSample }: ProjectsTabProps) {
     setDeleteConfirmId(null);
   }, [deleteConfirmId]);
 
+  // v0.25.7 (A-01): Leave project. The confirmation names the project; on
+  // Leave the tile shows "Leaving…" until the driver answers. Made: the tile
+  // is gone (the context removed it) and "You left “X”." Refused: the
+  // refusal's words, always shown, and nothing changes.
+  const handleConfirmLeave = useCallback(() => {
+    const id = leaveConfirmId;
+    setLeaveConfirmId(null);
+    if (!id) return;
+    const name = projects.find((p) => p.id === id)?.name || UNNAMED_PROJECT;
+    const target = focusAfterTileLeaves(shown, id);
+    setUiError(null);
+    setLeaveStatus('');
+    leaveProject(id).then(
+      () => {
+        setLeaveStatus(leftText(name));
+        setFocusRequest({ target });
+      },
+      (err: unknown) => showError(leaveFailedText(name, err)),
+    );
+  }, [leaveConfirmId, projects, shown, leaveProject, showError]);
+
+  const leaveTargetName =
+    projects.find((p) => p.id === leaveConfirmId)?.name || UNNAMED_PROJECT;
+
   const deleteTargetName =
     projects.find((p) => p.id === deleteConfirmId)?.name ?? '';
 
@@ -361,6 +393,11 @@ export function ProjectsTab({ onOpenInCfd, onOpenSample }: ProjectsTabProps) {
           uiError={uiError}
           onDismissUiError={() => setUiError(null)}
           cloneStatus={cloneStatus}
+          leaveStatus={leaveStatus}
+          onDismissLeave={() => {
+            newProjectButtonRef.current?.focus();
+            setLeaveStatus('');
+          }}
           onDismissClone={() => {
             // DASH26 O25 (PR #109 review -05, G5): this button unmounts with
             // its line, so focus goes to the toolbar's New Project first,
@@ -418,6 +455,9 @@ export function ProjectsTab({ onOpenInCfd, onOpenSample }: ProjectsTabProps) {
             onShare={setSharingProjectId}
             onClone={handleClone}
             onDelete={handleDeleteClick}
+            uid={driver.workspaceId}
+            onLeave={setLeaveConfirmId}
+            leavingIds={leavingIds}
           />
         )}
 
@@ -454,6 +494,19 @@ export function ProjectsTab({ onOpenInCfd, onOpenSample }: ProjectsTabProps) {
             variant="danger"
             onConfirm={handleConfirmDelete}
             onCancel={handleCancelDelete}
+          />
+        )}
+
+        {/* Leave confirmation (v0.25.7, A-01) */}
+        {leaveConfirmId && (
+          <ConfirmDialog
+            title={LEAVE_CONFIRM_TITLE}
+            message={leaveConfirmBody(leaveTargetName)}
+            confirmLabel="Leave project"
+            cancelLabel="Cancel"
+            variant="danger"
+            onConfirm={handleConfirmLeave}
+            onCancel={() => setLeaveConfirmId(null)}
           />
         )}
 

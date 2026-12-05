@@ -12,6 +12,9 @@ interface ProjectsMessagesProps {
   onDismissUiError: () => void;
   cloneStatus: string;
   onDismissClone: () => void;
+  /** v0.25.7 (A-01): "You left “X”.", "" when none. */
+  leaveStatus: string;
+  onDismissLeave: () => void;
   importFlowPhase: UseImportStateResult['flowPhase'];
   onDismissImportBanner: () => void;
 }
@@ -27,6 +30,8 @@ export function ProjectsMessages({
   onDismissUiError,
   cloneStatus,
   onDismissClone,
+  leaveStatus,
+  onDismissLeave,
   importFlowPhase,
   onDismissImportBanner,
 }: ProjectsMessagesProps) {
@@ -61,6 +66,25 @@ export function ProjectsMessages({
             type="button"
             onClick={onDismissClone}
             aria-label="Dismiss clone message"
+            className="ml-4 text-green-600 dark:text-green-300 hover:text-green-800 dark:hover:text-green-200"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* v0.25.7 (A-01): a Leave made, as Clone's line: an always-mounted
+          sr-only status region, and a visible line while there is text. */}
+      <div role="status" aria-live="polite" className="sr-only" data-leave-status="">
+        {leaveStatus}
+      </div>
+      {leaveStatus && (
+        <div className="sf-below flex items-center justify-between rounded bg-green-50 dark:bg-green-900/30 px-4 py-2 text-sm text-green-700 dark:text-green-100">
+          <span aria-hidden="true">{leaveStatus}</span>
+          <button
+            type="button"
+            onClick={onDismissLeave}
+            aria-label="Dismiss leave message"
             className="ml-4 text-green-600 dark:text-green-300 hover:text-green-800 dark:hover:text-green-200"
           >
             Dismiss

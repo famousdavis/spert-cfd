@@ -60,6 +60,7 @@ import {
 } from './project-prefs';
 import { cloudProjectData, cloudText, type CloudSetAsideReport } from './cloud-load-guards';
 import { noteCloudSetAside } from './cloud-load-notices';
+import { LeaveRefusedError } from './leave-project';
 
 // ── Invitation helpers ──────────────────────────────────
 
@@ -249,6 +250,41 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
   // holds the pending write and any save queued behind it (measured 10/10
   // online and offline), and onProjectChange waits for the create to land.
   const inFlightCreates = new Map<string, Promise<void>>();
+
+  /**
+   * Put a save of `project` in its 200 ms timer, settling `resolve`/`reject`
+   * when it is written. saveProject's queue, and since v0.25.7 also how a
+   * save held out by a refused Leave is put back unchanged.
+   */
+  function queueSave(project: Project, resolve: () => void, reject: (err: unknown) => void): void {
+    const timeout = setTimeout(async () => {
+      pendingWrites.delete(project.id);
+      const payload = buildSavePayload(project);
+      try {
+        // C1: mergeFields wholesale-replaces each listed top-level key
+        // instead of deep-merging. Prevents ghost fields when settings
+        // sub-fields change (e.g., metricsPeriod kind transitions).
+        // owner, members, schemaVersion, _originRef, _changeLog are
+        // intentionally absent — buildSavePayload never writes them.
+        await setDoc(doc(db, PROJECTS_COL, project.id), payload, {
+          mergeFields: ['name', 'updatedAt', 'workflow', 'snapshots', 'settings', '_version'],
+        });
+        resolve();
+      } catch (err) {
+        reject(err);
+      }
+    }, DEBOUNCE_CLOUD_MS);
+    pendingWrites.set(project.id, { timeout, project, resolve, reject });
+  }
+
+  /** Take the project's waiting save out of its timer, unsent; undefined when none waits. */
+  function holdSave(projectId: string) {
+    const held = pendingWrites.get(projectId);
+    if (!held) return undefined;
+    clearTimeout(held.timeout);
+    pendingWrites.delete(projectId);
+    return held;
+  }
 
   /** Build the membership query for this user's projects. */
   function membershipQuery() {
@@ -703,25 +739,7 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
       }
 
       return new Promise<void>((resolve, reject) => {
-        const timeout = setTimeout(async () => {
-          pendingWrites.delete(project.id);
-          const payload = buildSavePayload(project);
-          try {
-            // C1: mergeFields wholesale-replaces each listed top-level key
-            // instead of deep-merging. Prevents ghost fields when settings
-            // sub-fields change (e.g., metricsPeriod kind transitions).
-            // owner, members, schemaVersion, _originRef, _changeLog are
-            // intentionally absent — buildSavePayload never writes them.
-            await setDoc(doc(db, PROJECTS_COL, project.id), payload, {
-              mergeFields: ['name', 'updatedAt', 'workflow', 'snapshots', 'settings', '_version'],
-            });
-            resolve();
-          } catch (err) {
-            reject(err);
-          }
-        }, DEBOUNCE_CLOUD_MS);
-
-        pendingWrites.set(project.id, { timeout, project, resolve, reject });
+        queueSave(project, resolve, reject);
       });
     },
 
@@ -1098,6 +1116,55 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
           updatedAt: new Date().toISOString(),
         });
       });
+    },
+
+    /**
+     * Leave a project shared with you (v0.25.7, A-01; Scheduler's
+     * `leaveProject` at 6e0f93e, made a transaction by Orch-A01's ruling).
+     *
+     * The transaction reads the project fresh and refuses, with words, when
+     * you are its `owner` FIELD (not the role: someone given the role 'owner'
+     * without being the owner can still remove their own key, through the
+     * owner's update rule) or no longer a key of `members`. Then it writes
+     * EXACTLY `members.<uid>: deleteField()`. No `updatedAt`: the Leave rule
+     * (landing c45ff63) requires the write's affected keys to be `members`
+     * alone, and `members`' to be this uid alone. A transaction, not a bare
+     * `updateDoc`, so offline it fails at once (`unavailable`) instead of
+     * waiting for reconnect.
+     *
+     * Hold-and-release: a save of this project still in its 200 ms timer is
+     * taken out before the transaction. Made: it is dropped (resolved, as
+     * `cancelPendingSaves` does), and so is any save queued meanwhile; nothing
+     * is written for the project after a Leave. Refused: it goes back in its
+     * timer unchanged, unless a newer save was queued meanwhile, which
+     * carries the latest data and supersedes it (as saveProject does).
+     */
+    async leaveProject(projectId: string): Promise<void> {
+      const held = holdSave(projectId);
+      const ref = doc(db, PROJECTS_COL, projectId);
+      try {
+        await runTransaction(db, async (tx) => {
+          const snap = await tx.get(ref);
+          const data = snap.exists() ? (snap.data() as { owner?: unknown; members?: unknown }) : undefined;
+          if (data?.owner === uid) throw new LeaveRefusedError('owner');
+          const members = data?.members;
+          if (
+            typeof members !== 'object' || members === null
+            || !Object.prototype.hasOwnProperty.call(members, uid)
+          ) {
+            throw new LeaveRefusedError('not-member');
+          }
+          tx.update(ref, { [`members.${uid}`]: deleteField() });
+        });
+      } catch (err) {
+        if (held) {
+          if (pendingWrites.has(projectId)) held.resolve();
+          else queueSave(held.project, held.resolve, held.reject);
+        }
+        throw err;
+      }
+      held?.resolve();
+      holdSave(projectId)?.resolve();
     },
 
     /**

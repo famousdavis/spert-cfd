@@ -8,7 +8,7 @@ import { DndContext, closestCenter, type DragEndEvent, type useSensors } from '@
 import { SortableContext, rectSortingStrategy } from '@dnd-kit/sortable';
 import type { ProjectListItem, StorageMode } from '@/lib/storage-driver';
 import type { ProjectStats } from '@/lib/project-tile-meta';
-import { tileAccess } from '@/lib/tile-access';
+import { leaveOffered, tileAccess } from '@/lib/tile-access';
 import { AllArchivedLine } from './archive-controls';
 import type { useProjectArchive } from './use-project-archive';
 import { SortableProjectTile } from './project-row';
@@ -29,6 +29,9 @@ export function ProjectGrid({
   onShare,
   onClone,
   onDelete,
+  uid,
+  onLeave,
+  leavingIds,
 }: {
   sensors: ReturnType<typeof useSensors>;
   onDragEnd: (event: DragEndEvent) => void;
@@ -41,6 +44,10 @@ export function ProjectGrid({
   onShare: (id: string) => void;
   onClone: (id: string) => void;
   onDelete: (id: string) => void;
+  /** v0.25.7: the signed-in person's uid (the cloud driver's workspaceId), for Leave's gate. */
+  uid: string;
+  onLeave: (id: string) => void;
+  leavingIds: ReadonlySet<string>;
 }) {
   // Every project archived and the filter off: this line, never the welcome panel (O50).
   if (shown.length === 0) return <AllArchivedLine count={view.archivedCount} />;
@@ -66,6 +73,8 @@ export function ProjectGrid({
                 onShare={onShare}
                 onClone={onClone}
                 onDelete={onDelete}
+                onLeave={leaveOffered(mode, p, uid) ? onLeave : undefined}
+                leaving={leavingIds.has(p.id)}
                 color={pref.color}
                 archived={pref.archived === true}
                 prefsBlockedReason={view.blockedReason(p.id)}

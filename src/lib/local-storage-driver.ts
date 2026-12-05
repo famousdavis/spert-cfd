@@ -226,6 +226,12 @@ export function createLocalStorageDriver(): StorageDriver {
       // Sharing is cloud-only; local mode has no member map to mutate.
     },
 
+    async leaveProject(_projectId: string): Promise<void> {
+      // v0.25.7: refused, never a silent success. Leave is never offered in
+      // local mode; a call that got here anyway must not look like a Leave.
+      throw new Error('Leaving a project is for shared cloud projects only.');
+    },
+
     async listPendingInvites(_projectId: string): Promise<PendingInvite[]> {
       // Invitations are a cloud-only feature; local mode has no inbox.
       return [];

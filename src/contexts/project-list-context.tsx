@@ -87,6 +87,24 @@ interface ProjectListContextValue {
    */
   cloneProject: (source: Project) => Promise<{ id: string; name: string }>;
   deleteProject: (id: string) => void;
+  /**
+   * v0.25.7 (A-01): leave a project shared with you. The driver's write
+   * first; once it is made, the project goes from this list at once, never
+   * by the cloud delete (the rules refuse a non-owner's delete), and, when it
+   * was the open project, the open project moves on as after a delete. The
+   * person's colour, archive and stored order for it are left as they are,
+   * as an owner's removal leaves them. A refusal changes nothing here and
+   * rejects with the driver's error.
+   */
+  leaveProject: (id: string) => Promise<void>;
+  /**
+   * v0.25.7: true while a Leave of `id` is out. ActiveProjectContext reads it
+   * so that the project's own listener, refused once the Leave lands, does
+   * not empty the open project before this context moves it on.
+   */
+  isLeaving: (id: string) => boolean;
+  /** v0.25.7: the ids whose Leave is out, for the tiles' "Leaving…". */
+  leavingIds: ReadonlySet<string>;
   switchProject: (id: string) => void;
   renameProject: (id: string, name: string) => void;
   applyImportMerge: (args: {
@@ -453,6 +471,50 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
     [driver, activeProjectId]
   );
 
+  // v0.25.7 (A-01): the Leaves that are out. The ref is read synchronously by
+  // the revoked-event handler (which may run before any re-render); the state
+  // drives the tiles' "Leaving…".
+  const leavingRef = useRef<Set<string>>(new Set());
+  const [leavingIds, setLeavingIds] = useState<ReadonlySet<string>>(() => new Set());
+  const setLeaving = useCallback((id: string, on: boolean) => {
+    if (on) leavingRef.current.add(id);
+    else leavingRef.current.delete(id);
+    setLeavingIds(new Set(leavingRef.current));
+  }, []);
+  const isLeaving = useCallback((id: string) => leavingRef.current.has(id), []);
+
+  // Scheduler's handleLeave (6e0f93e): the write, then the local removal
+  // (removeProjectLocally, deliberately not the cloud delete), then leaving
+  // the project's view. deleteProject's tail, minus the cloud delete and the
+  // preference clear (Orch-A01's ruling): the list drops it now, without
+  // waiting for the list listener, and the open project moves on.
+  const leaveProject = useCallback(
+    async (id: string): Promise<void> => {
+      setLeaving(id, true);
+      try {
+        await driver.leaveProject(id);
+        if (driverRef.current !== driver) return;
+        const remaining = projectsRef.current.filter((p) => p.id !== id);
+        projectsRef.current = remaining;
+        setProjects((prev) => prev.filter((p) => p.id !== id));
+        // The live active id (every switch writes it synchronously), not this
+        // render's: the person may have opened another project meanwhile.
+        if (driver.getActiveProjectId() === id) {
+          const read = driver.getProjectPrefs();
+          const prefs = read.status === 'ready' ? read.prefs : undefined;
+          const newActive = (remaining.find((p) => !isProjectArchived(prefs, p.id)) ?? remaining[0])?.id ?? null;
+          driver.setActiveProjectId(newActive);
+          setActiveProjectId(newActive);
+        }
+      } finally {
+        // Cleared only after the removal above, in the same run, so a revoked
+        // event for this id is ignored until the open project has moved on.
+        setLeaving(id, false);
+      }
+    },
+    [driver, setLeaving]
+  );
+
   const switchProject = useCallback(
     (id: string) => {
       driver.setActiveProjectId(id);
@@ -663,6 +725,9 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
         loadSampleProject,
         cloneProject,
         deleteProject,
+        leaveProject,
+        isLeaving,
+        leavingIds,
         switchProject,
         renameProject,
         applyImportMerge,

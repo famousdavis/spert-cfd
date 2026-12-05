@@ -16,6 +16,7 @@ import {
   ArchiveIconButton,
   CloneIconButton,
   ExportIconButton,
+  LeaveIconButton,
   PencilIconButton,
   ShareIconButton,
   TrashIconButton,
@@ -54,6 +55,13 @@ export interface ProjectTileProps {
   onShare: (id: string) => void;
   /** v0.19.0 (DASH26 R1b): Clone, offered on every tile, to every role (O9). */
   onClone: (id: string) => void;
+  /**
+   * v0.25.7 (A-01): Leave project, offered when `leaveOffered` says so (a
+   * cloud member who is not the owner field). Omitted: not offered.
+   */
+  onLeave?: (id: string) => void;
+  /** v0.25.7: a Leave of this project is out: "Leaving…", and Leave disabled until it settles. */
+  leaving?: boolean;
   /** v0.21.0 (DASH26 R2): this person's colour for the project, if any. */
   color?: ProjectColor;
   /** v0.21.0: archived by this person (O50: half the tint, dashed, the meta colour, "Archived"). */
@@ -104,6 +112,8 @@ export function ProjectTile({
   onDelete,
   onShare,
   onClone,
+  onLeave,
+  leaving = false,
   color,
   archived = false,
   prefsBlockedReason = null,
@@ -157,6 +167,7 @@ export function ProjectTile({
         </h3>
         {badge && <span className={BADGE}>{badge}</span>}
         {archived && <span className={BADGE}>Archived</span>}
+        {leaving && <span className={BADGE}>Leaving…</span>}
         <span className={`${ABOVE_OPEN} inline-flex flex-none`}>
           {deleteBlockedReason && (
             <span id={deleteReasonId} className="sr-only">
@@ -180,6 +191,14 @@ export function ProjectTile({
       <div className={ACTIONS}>
         <div className={`${REVEAL} ${ABOVE_OPEN}`}>
           {showShare && <ShareIconButton onClick={() => onShare(id)} ariaLabel={`Share ${display}`} title="Share project" />}
+          {onLeave && (
+            <LeaveIconButton
+              onClick={() => onLeave(id)}
+              ariaLabel={`Leave “${display}”`}
+              title={leaving ? 'Leaving…' : 'Leave project'}
+              disabled={leaving}
+            />
+          )}
           <ExportIconButton onClick={() => onExport(id)} ariaLabel={`Export ${display}`} title="Export project" />
           {editBlockedReason && (
             <span id={editReasonId} className="sr-only">

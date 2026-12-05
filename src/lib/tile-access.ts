@@ -2,11 +2,11 @@
 // Licensed under the GNU General Public License v3.0.
 // See LICENSE file in the project root for full license text.
 
-import type { ProjectMemberRole, StorageMode } from './storage-driver';
+import type { ProjectListItem, ProjectMemberRole, StorageMode } from './storage-driver';
 
 /** Why Delete is disabled for an editor or a viewer (the mock-up's words, DASH26 O5). */
 export const OWNER_ONLY_DELETE_REASON =
-  "Only the project's owner can delete it. To remove it from your list, ask the owner to stop sharing it with you.";
+  "Only the project's owner can delete it. To take it off your list, leave it.";
 /** Why Edit is disabled for a viewer. */
 export const VIEW_ONLY_REASON = 'View only — this project is shared with you as a viewer.';
 
@@ -46,4 +46,21 @@ export function tileAccess(mode: StorageMode, role: ProjectMemberRole | undefine
   if (role === 'owner') return { ...OPEN, showShare: true, badge: shared };
   if (role === 'editor') return { ...OPEN, badge: shared, deleteBlockedReason: OWNER_ONLY_DELETE_REASON };
   return { badge: 'View only', showShare: false, deleteBlockedReason: OWNER_ONLY_DELETE_REASON, editBlockedReason: VIEW_ONLY_REASON };
+}
+
+/**
+ * Whether the tile offers Leave project (v0.25.7, A-01): cloud mode only; the
+ * signed-in person is a member (the list item's role, set only for a key of
+ * `members` holding one of the three roles); and they are NOT the project's
+ * `owner` FIELD. Keyed on the field, never on the role: someone given the
+ * role 'owner' without being the owner can still remove their own key (the
+ * owner's update rule lets them), and the owner field's holder must never
+ * leave, which would orphan the project. Unknown owner: not offered.
+ */
+export function leaveOffered(
+  mode: StorageMode,
+  item: Pick<ProjectListItem, 'role' | 'owner'>,
+  uid: string,
+): boolean {
+  return mode === 'cloud' && item.role !== undefined && item.owner !== undefined && item.owner !== uid;
 }

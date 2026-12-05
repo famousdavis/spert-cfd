@@ -221,6 +221,7 @@ describe('Clone, Create and Load Sample, cloud mode (a recording double)', () =>
       cancelPendingSaves: vi.fn(),
       removeCollaborator: vi.fn(async () => {}),
       changeMemberRole: vi.fn(async () => {}),
+      leaveProject: vi.fn(async () => {}),
       listPendingInvites: vi.fn(async () => []),
       revokeInvite: vi.fn(async () => {}),
       resendInvite: vi.fn(async () => {}),
