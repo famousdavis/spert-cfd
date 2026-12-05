@@ -11,10 +11,10 @@
 import { it, expect, vi, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import React from 'react'
-import { doc, getDocs, updateDoc, query, collection, where, disableNetwork, enableNetwork, onSnapshot, type Firestore } from 'firebase/firestore'
+import { getDocs, query, collection, where, disableNetwork, enableNetwork, onSnapshot, type Firestore } from 'firebase/firestore'
 import type { StorageDriver } from '@/lib/storage-driver'
 import type { Project } from '@/types'
-import { client, closeClients, newProject, serverSettings, sleep, track, uniqueId, waitFor } from './helpers'
+import { client, closeClients, newProject, seedMembers, serverSettings, sleep, track, uniqueId, waitFor } from './helpers'
 
 let driver: StorageDriver
 vi.mock('@/contexts/storage-context', () => ({
@@ -283,7 +283,7 @@ it('a delete the rules refuse because the project is already gone counts as made
   const ownerDb = client(ownerUid)
   const kept = newProject(uniqueId('k'), 'Kept')
   await createFirestoreDriver(ownerUid, ownerDb).createProject(kept)
-  await updateDoc(doc(ownerDb, PROJECTS_COL, kept.id), { [`members.${editorUid}`]: 'editor' })
+  await seedMembers(kept.id, { [editorUid]: 'editor' })
   vi.spyOn(console, 'error').mockImplementation(() => {})
   await expect(createFirestoreDriver(editorUid, client(editorUid)).deleteProject(kept.id)).rejects.toMatchObject({ code: 'permission-denied' })
 })

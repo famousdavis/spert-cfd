@@ -17,13 +17,13 @@
 // - O20: an edit inside the 200 ms save debounce reaches the copy.
 // - A refused create rejects, and nothing is written.
 import { it, expect, afterEach } from 'vitest'
-import { doc, getDoc, updateDoc, disableNetwork, enableNetwork } from 'firebase/firestore'
+import { doc, getDoc, disableNetwork, enableNetwork } from 'firebase/firestore'
 import { createFirestoreDriver } from '@/lib/firestore-driver'
 import { buildClone, cloneSource } from '@/lib/clone-project'
 import { PROJECTS_COL, SETTINGS_COL } from '@/lib/firestore-helpers'
 import { SCHEMA_VERSION } from '@/lib/constants'
 import type { Project } from '@/types'
-import { client, closeClients, newProject, outcome, sleep, uniqueId } from './helpers'
+import { client, closeClients, newProject, outcome, seedMembers, sleep, uniqueId } from './helpers'
 
 afterEach(closeClients)
 
@@ -44,7 +44,7 @@ it('P4 fields: the copy is the cloner\'s, with exactly a \'cloned\' then a \'cre
   const viewer = createFirestoreDriver(viewerUid, client(viewerUid))
   const source = { ...newProject(uniqueId('s'), 'Source'), snapshots: [{ date: '2026-06-01', counts: { backlog: 4, dev: 1, done: 2 } }] }
   await owner.createProject(source)
-  await updateDoc(doc(ownerDb, PROJECTS_COL, source.id), { [`members.${viewerUid}`]: 'viewer' })
+  await seedMembers(source.id, { [viewerUid]: 'viewer' })
 
   for (const [who, uid, driver] of [['owner', ownerUid, owner], ['viewer', viewerUid, viewer]] as const) {
     const full = (await driver.loadProject(source.id))!
@@ -94,7 +94,7 @@ it('O22 (b), F2: a viewer\'s clone of the SECOND of two unordered shared project
   const [sha, shb] = [newProject(uniqueId('pa'), 'ShA'), newProject(uniqueId('pb'), 'ShB')]
   for (const p of [sha, shb]) {
     await owner.createProject(p)
-    await updateDoc(doc(ownerDb, PROJECTS_COL, p.id), { [`members.${viewerUid}`]: 'viewer' })
+    await seedMembers(p.id, { [viewerUid]: 'viewer' })
   }
   const shown = await viewer.loadProjectList()
   expect(shown.map((p) => `${p.name}:${p.role}`)).toEqual(['V own:owner', 'ShA:viewer', 'ShB:viewer']) // fixture

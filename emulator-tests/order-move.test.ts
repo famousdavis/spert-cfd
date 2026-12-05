@@ -8,12 +8,12 @@
 // another device's reorder (B A C D where this gives D C A B), and a project
 // the tab had not listed lost its place (B A where this gives B C A).
 import { it, expect, afterEach, vi } from 'vitest'
-import { doc, getDocs, updateDoc, query, collection, where, disableNetwork, enableNetwork } from 'firebase/firestore'
+import { getDocs, query, collection, where, disableNetwork, enableNetwork } from 'firebase/firestore'
 import { createFirestoreDriver } from '@/lib/firestore-driver'
 import type { ProjectMove } from '@/lib/storage-driver'
 import { buildClone } from '@/lib/clone-project'
 import { PROJECTS_COL, SETTINGS_COL } from '@/lib/firestore-helpers'
-import { client, closeClients, newProject, serverSettings, sleep, uniqueId } from './helpers'
+import { client, closeClients, newProject, seedMembers, serverSettings, sleep, uniqueId } from './helpers'
 
 afterEach(closeClients)
 
@@ -64,7 +64,7 @@ it('P-A2: a shared project the stored order lacks is placed by a drop', async ()
   for (const p of [a, b]) await me.createProject(p) // stored A B
   const x = newProject(uniqueId('px'), 'X')
   await owner.createProject(x)
-  await updateDoc(doc(ownerDb, PROJECTS_COL, x.id), { [`members.${meUid}`]: 'viewer' })
+  await seedMembers(x.id, { [meUid]: 'viewer' })
   const names = Object.fromEntries([a, b, x].map((p) => [p.id, p.name]))
   const held = (await me.loadProjectList()).map((p) => p.id)
   expect(held.map((id) => names[id])).toEqual(['A', 'B', 'X']) // X unordered, last
@@ -105,7 +105,7 @@ it("P-A3 (W2): with no settings document yet, an offline drop is still written: 
   const [x, y] = ['X', 'Y'].map((n) => newProject(uniqueId('p'), n))
   for (const p of [x, y]) {
     await owner.createProject(p)
-    await updateDoc(doc(ownerDb, PROJECTS_COL, p.id), { [`members.${meUid}`]: 'viewer' })
+    await seedMembers(p.id, { [meUid]: 'viewer' })
   }
   const names = Object.fromEntries([x, y].map((p) => [p.id, p.name]))
   const db = client(meUid)

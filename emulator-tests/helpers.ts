@@ -12,6 +12,7 @@ import {
   terminate,
   type Firestore,
 } from 'firebase/firestore'
+import { PROJECTS_COL } from '@/lib/firestore-helpers'
 import type { Project } from '@/types'
 
 const HOST_PORT = process.env.FIRESTORE_EMULATOR_HOST
@@ -120,6 +121,36 @@ export async function serverSettings(uid: string): Promise<Record<string, unknow
   if (!res.ok) throw new Error(`serverSettings(${uid}): HTTP ${res.status} ${await res.text()}`)
   const body = (await res.json()) as { fields?: Record<string, RestValue> }
   return decodeFields(body.fields)
+}
+
+/**
+ * Adds `members.<uid>` keys to an existing project as the SERVER would (the
+ * landing page's invitation functions, Admin SDK), not as any client may.
+ *
+ * Why not the owner's client (A-01 J1, 2026-12-05). The tier used to seed a
+ * shared project with the owner's own `updateDoc` adding member keys. A-01's
+ * Phase 2 rules refuse that: from a client, `members` may only shrink and
+ * `owner` never moves, so every member addition goes through the landing
+ * page's functions. Seeding through the emulator's REST API with its
+ * rules-bypassing owner token keeps the fixtures independent of which rules
+ * are loaded; the tests then exercise the app under those rules.
+ *
+ * One PATCH: `updateMask` names each `members.<uid>` key (backtick-quoted),
+ * so nothing else on the document changes, and `currentDocument.exists` makes
+ * a wrong id fail instead of creating a document. The call returns after the
+ * commit, so awaiting it is the wait for any server read that follows.
+ */
+export async function seedMembers(projectId: string, members: Record<string, 'editor' | 'viewer'>) {
+  const params = new URLSearchParams()
+  for (const uid of Object.keys(members)) params.append('updateMask.fieldPaths', `members.\`${uid}\``)
+  params.append('currentDocument.exists', 'true')
+  const fields = Object.fromEntries(Object.entries(members).map(([uid, role]) => [uid, { stringValue: role }]))
+  const res = await fetch(`${DOCUMENTS}/${PROJECTS_COL}/${encodeURIComponent(projectId)}?${params}`, {
+    method: 'PATCH',
+    headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields: { members: { mapValue: { fields } } } }),
+  })
+  if (!res.ok) throw new Error(`seedMembers(${projectId}): HTTP ${res.status} ${await res.text()}`)
 }
 
 /** A REST `Value` of the kinds a settings document can hold, and the scalars beside them. */

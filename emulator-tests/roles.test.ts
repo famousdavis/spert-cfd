@@ -7,12 +7,10 @@
 // controls and every member Delete (QC26 A-4, fixed elsewhere), and these
 // tests say what the server does when one is used.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { doc, updateDoc } from 'firebase/firestore'
 import { createFirestoreDriver } from '@/lib/firestore-driver'
-import { PROJECTS_COL } from '@/lib/firestore-helpers'
 import type { StorageDriver } from '@/lib/storage-driver'
 import type { Project } from '@/types'
-import { client, closeClients, newProject, outcome, uniqueId } from './helpers'
+import { client, closeClients, newProject, outcome, seedMembers, uniqueId } from './helpers'
 
 let owner: StorageDriver
 let viewer: StorageDriver
@@ -21,17 +19,14 @@ let shared: Project
 
 beforeEach(async () => {
   const [ownerUid, viewerUid, editorUid] = [uniqueId('owner'), uniqueId('viewer'), uniqueId('editor')]
-  const ownerDb = client(ownerUid)
-  owner = createFirestoreDriver(ownerUid, ownerDb)
+  owner = createFirestoreDriver(ownerUid, client(ownerUid))
   viewer = createFirestoreDriver(viewerUid, client(viewerUid))
   editor = createFirestoreDriver(editorUid, client(editorUid))
   shared = newProject(uniqueId('p'), 'Shared')
   await owner.createProject(shared)
-  // The owner shares it: the members map is the only thing a share changes.
-  await updateDoc(doc(ownerDb, PROJECTS_COL, shared.id), {
-    [`members.${viewerUid}`]: 'viewer',
-    [`members.${editorUid}`]: 'editor',
-  })
+  // Shared as the landing page's invitation functions share it: the members
+  // map is the only thing a share changes (see `seedMembers`).
+  await seedMembers(shared.id, { [viewerUid]: 'viewer', [editorUid]: 'editor' })
   expect((await viewer.loadProject(shared.id))?.name).toBe('Shared') // both can read it
   expect((await editor.loadProject(shared.id))?.name).toBe('Shared')
 })
