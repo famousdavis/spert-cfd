@@ -57,7 +57,8 @@ export interface ProjectTileProps {
   onClone: (id: string) => void;
   /**
    * v0.25.7 (A-01): Leave project, offered when `leaveOffered` says so (a
-   * cloud member who is not the owner field). Omitted: not offered.
+   * cloud member who is not the owner field). Omitted: not offered. Since
+   * v0.25.8 it takes Delete's slot, and the tile then shows no Delete.
    */
   onLeave?: (id: string) => void;
   /** v0.25.7: a Leave of this project is out: "Leaving…", and Leave disabled until it settles. */
@@ -84,9 +85,62 @@ export interface ProjectTileProps {
 }
 
 /**
+ * Delete's slot, the end of the name row (v0.25.8, A-01 tile Leave): a member
+ * who is not the owner field (the tile has `onLeave`) gets Leave here, always
+ * shown, in place of Delete; the owner and every local tile keep Delete. Never
+ * both. Its own function so ProjectTile stays inside the complexity limit.
+ */
+function DeleteOrLeave({
+  id,
+  display,
+  onDelete,
+  onLeave,
+  leaving,
+  deleteBlockedReason,
+  deleteReasonId,
+}: {
+  id: string;
+  display: string;
+  onDelete: (id: string) => void;
+  onLeave: ((id: string) => void) | undefined;
+  leaving: boolean;
+  deleteBlockedReason: string | null;
+  deleteReasonId: string;
+}) {
+  return (
+    <span className={`${ABOVE_OPEN} inline-flex flex-none`}>
+      {onLeave ? (
+        <LeaveIconButton
+          onClick={() => onLeave(id)}
+          ariaLabel={`Leave ${display}`}
+          title={leaving ? 'Leaving…' : 'Leave project'}
+          disabled={leaving}
+        />
+      ) : (
+        <>
+          {deleteBlockedReason && (
+            <span id={deleteReasonId} className="sr-only">
+              {deleteBlockedReason}
+            </span>
+          )}
+          <TrashIconButton
+            onClick={() => onDelete(id)}
+            ariaLabel={`Delete ${display}`}
+            title={deleteBlockedReason ?? 'Delete project'}
+            disabled={deleteBlockedReason !== null}
+            describedBy={deleteBlockedReason ? deleteReasonId : undefined}
+          />
+        </>
+      )}
+    </span>
+  );
+}
+
+/**
  * One project's tile (v0.18.0, DASH26 R1a): SPERT® Forecaster's `ProjectTile`
- * anatomy at df59b2d. The grip, the name, its access badge and Delete in the
- * first row; the meta lines (R7); then the revealed row, Share (cloud owner) ·
+ * anatomy at df59b2d. The grip, the name, its access badge and Delete (or,
+ * since v0.25.8, Leave for a member who is not the owner) in the first row;
+ * the meta lines (R7); then the revealed row, Share (cloud owner) ·
  * Export · Edit · Clone (Clone since v0.19.0, R1b), shown on hover, on focus inside the tile, and always where
  * there is no hover. No open-project marker (R8: the CFD tab names the open
  * project).
@@ -168,20 +222,15 @@ export function ProjectTile({
         {badge && <span className={BADGE}>{badge}</span>}
         {archived && <span className={BADGE}>Archived</span>}
         {leaving && <span className={BADGE}>Leaving…</span>}
-        <span className={`${ABOVE_OPEN} inline-flex flex-none`}>
-          {deleteBlockedReason && (
-            <span id={deleteReasonId} className="sr-only">
-              {deleteBlockedReason}
-            </span>
-          )}
-          <TrashIconButton
-            onClick={() => onDelete(id)}
-            ariaLabel={`Delete ${display}`}
-            title={deleteBlockedReason ?? 'Delete project'}
-            disabled={deleteBlockedReason !== null}
-            describedBy={deleteBlockedReason ? deleteReasonId : undefined}
-          />
-        </span>
+        <DeleteOrLeave
+          id={id}
+          display={display}
+          onDelete={onDelete}
+          onLeave={onLeave}
+          leaving={leaving}
+          deleteBlockedReason={deleteBlockedReason}
+          deleteReasonId={deleteReasonId}
+        />
       </div>
       {tileMetaLines(stats).map((line, i) => (
         <p key={i} className={META}>
@@ -191,14 +240,6 @@ export function ProjectTile({
       <div className={ACTIONS}>
         <div className={`${REVEAL} ${ABOVE_OPEN}`}>
           {showShare && <ShareIconButton onClick={() => onShare(id)} ariaLabel={`Share ${display}`} title="Share project" />}
-          {onLeave && (
-            <LeaveIconButton
-              onClick={() => onLeave(id)}
-              ariaLabel={`Leave “${display}”`}
-              title={leaving ? 'Leaving…' : 'Leave project'}
-              disabled={leaving}
-            />
-          )}
           <ExportIconButton onClick={() => onExport(id)} ariaLabel={`Export ${display}`} title="Export project" />
           {editBlockedReason && (
             <span id={editReasonId} className="sr-only">

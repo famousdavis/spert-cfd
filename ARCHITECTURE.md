@@ -230,7 +230,9 @@ then takes the project off the list without the cloud delete (the rules refuse a
 project on as after a delete, leaving the person's colour, archive and order. The project's own listener is
 refused once the Leave lands (measured: 12 of 12 times 1 to 3 ms after the transaction resolves); the
 `spert:project-access-revoked` handler ignores an id being left, so the CFD tab is never emptied in between,
-whichever comes first. Offered on the tile by `leaveOffered` (`tile-access.ts`). Pinned by
+whichever comes first. Offered on the tile by `leaveOffered` (`tile-access.ts`); since v0.25.8 in Delete's slot at the end
+of the name row, always shown, in place of Delete (a tile shows one or the other), named `Leave <name>`, and Cancel or
+a refused Leave puts focus back on it (`TileControl` 'leave'). Pinned by
 `emulator-tests/leave-project.test.ts`, `src/lib/__tests__/firestore-driver-leave.test.ts` and
 `src/contexts/__tests__/leave-project.test.tsx`. `changeMemberRole` also refuses a member no longer in `members`; a bare
 field-path write would bring that member back. `createProject` writes the constant `{ [uid]: 'owner' }` on a new

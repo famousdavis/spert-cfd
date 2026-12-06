@@ -319,6 +319,8 @@ export function ProjectsTab({ onOpenInCfd, onOpenSample }: ProjectsTabProps) {
   // Leave the tile shows "Leaving…" until the driver answers. Made: the tile
   // is gone (the context removed it) and "You left “X”." Refused: the
   // refusal's words, always shown, and nothing changes.
+  // v0.25.8 (ruling A-2): focus goes back to the tile's Leave on Cancel and on
+  // a refused Leave, as Delete's Cancel does; a made Leave moves it as a Delete.
   const handleConfirmLeave = useCallback(() => {
     const id = leaveConfirmId;
     setLeaveConfirmId(null);
@@ -332,9 +334,17 @@ export function ProjectsTab({ onOpenInCfd, onOpenSample }: ProjectsTabProps) {
         setLeaveStatus(leftText(name));
         setFocusRequest({ target });
       },
-      (err: unknown) => showError(leaveFailedText(name, err)),
+      (err: unknown) => {
+        showError(leaveFailedText(name, err));
+        setFocusRequest({ target: { kind: 'leave', projectId: id } });
+      },
     );
   }, [leaveConfirmId, projects, shown, leaveProject, showError]);
+
+  const handleCancelLeave = useCallback(() => {
+    if (leaveConfirmId) setFocusRequest({ target: { kind: 'leave', projectId: leaveConfirmId } });
+    setLeaveConfirmId(null);
+  }, [leaveConfirmId]);
 
   const leaveTargetName =
     projects.find((p) => p.id === leaveConfirmId)?.name || UNNAMED_PROJECT;
@@ -506,7 +516,7 @@ export function ProjectsTab({ onOpenInCfd, onOpenSample }: ProjectsTabProps) {
             cancelLabel="Cancel"
             variant="danger"
             onConfirm={handleConfirmLeave}
-            onCancel={() => setLeaveConfirmId(null)}
+            onCancel={handleCancelLeave}
           />
         )}
 

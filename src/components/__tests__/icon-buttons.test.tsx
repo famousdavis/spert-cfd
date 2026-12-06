@@ -10,8 +10,8 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { CloneIconButton, ExportIconButton, PencilIconButton, ShareIconButton, TrashIconButton } from '../icons/icon-buttons';
-import { ICON_HUE_VIOLET } from '../icons/icon-button-styles';
+import { CloneIconButton, ExportIconButton, LeaveIconButton, PencilIconButton, ShareIconButton, TrashIconButton } from '../icons/icon-buttons';
+import { ICON_HUE_RED, ICON_HUE_VIOLET, ICON_REST } from '../icons/icon-button-styles';
 
 const stroked = (d: string) =>
   `<path d="${d}" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"></path>`;
@@ -28,6 +28,10 @@ const EXPECTED: Array<[string, typeof TrashIconButton, string, string]> = [
   // v0.19.0 (DASH26 R1b): Forecaster's CloneIconButton.tsx at df59b2d, a rect and a path.
   ['Clone', CloneIconButton, 'width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"',
     '<rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>'],
+  // v0.25.8 (A-01 tile Leave): the suite's one Leave glyph, the same in all seven apps (a door with an arrow out):
+  // its three elements, at Trash's 18 px.
+  ['Leave', LeaveIconButton, 'width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"',
+    '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line>'],
 ];
 
 describe('icon buttons', () => {
@@ -46,6 +50,18 @@ describe('icon buttons', () => {
       'enabled:focus:text-[#7c3aed]', 'dark:enabled:hover:text-[#a78bfa]', 'dark:enabled:hover:bg-[rgba(139,92,246,0.15)]',
       'text-[#808080]',
     ]) expect(cls.split(' ')).toContain(c);
+  });
+
+  it('Leave is coloured as Delete: grey at rest, red on hover and focus (v0.25.8)', () => {
+    render(
+      <>
+        <LeaveIconButton onClick={vi.fn()} ariaLabel="Leave X" title="Leave project" />
+        <TrashIconButton onClick={vi.fn()} ariaLabel="Delete X" title="Delete project" />
+      </>,
+    );
+    const leave = screen.getByRole('button', { name: 'Leave X' }).className;
+    expect(leave).toBe(screen.getByRole('button', { name: 'Delete X' }).className);
+    for (const c of [...ICON_REST.split(' '), ...ICON_HUE_RED.split(' ')]) expect(leave.split(' ')).toContain(c);
   });
 
   it('a disabled button keeps its name and points at its reason', () => {
