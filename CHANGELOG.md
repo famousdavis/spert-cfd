@@ -2,6 +2,13 @@
 
 All notable changes to SPERT® CFD are documented here.
 
+## v0.26.0 — Counts page visits with Vercel Web Analytics (December 5, 2026)
+
+- **SPERT® CFD now counts page visits with Vercel Web Analytics,** as Privacy Policy 1.5 §2.8 describes. It shows how many people open the app, as totals, so the SPERT® Suite can see which apps are used. No cookies are set.
+- **Page addresses are sent without their query string or project identifiers.** An invitation link's `?invite=` code is removed before anything is sent, along with any other query string and anything after `#`. Projects are never part of the address in this app, and an address that is not one of the app's own pages (`/` and `/changelog`) is sent with each part replaced by `[id]`, so an identifier pasted into the address cannot reach Vercel either.
+- **Under the hood.** One new component, `SiteAnalytics`, mounted once in the root layout, runs every event through the redaction before it is sent. Vercel's script also sends the page's route beside its address, and the route does not pass through that redaction, so `SiteAnalytics` hands the script a route that is already redacted. That is why it uses the SDK's React component, which takes the route as given, rather than its Next.js one, which would have sent an unknown address's path as its route. `@vercel/analytics` 2.0.1 is a new dependency, pinned exactly; nothing else in the lockfile moved.
+- **Tests.** 1,521 tests in all (16 more than before): every address shape above goes in with an id, a query string and a fragment, and comes out redacted, both the address and the route handed to the real SDK; the app's own pages come out unchanged; and the SDK is imported only by the new component. Turning off the query-string removal, then the path redaction, then the route redaction, each turned the tests red. The root layout's test now loads the layout once before its cases, because under the full suite's load that first load once took longer than a test may. No Firestore rules or legal-document change in this repository.
+
 ## v0.25.8 — Leave is on the project's tile, where Delete is (December 5, 2026)
 
 - **Leave is now on the project's tile, where Delete is for its owner.** On a project someone shared with you, the **Leave project** button (a door with an arrow) now sits at the end of the project's name, where the owner sees Delete. It is always shown, not only when you point at the tile. Until now it was among the buttons that appear on hover, and the place where you would look to take a project off your list held a greyed-out Delete you could not use.

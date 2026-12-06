@@ -8,6 +8,7 @@ import { APP_DESCRIPTION } from "@/lib/constants";
 import { THEME_SCRIPT } from "@/lib/theme";
 import { ThemeSync } from "@/components/theme-sync";
 import { AppShell } from "@/components/app-shell";
+import { SiteAnalytics } from "@/components/site-analytics";
 import "./globals.css";
 
 const geistSans = localFont({
@@ -45,6 +46,8 @@ export default function RootLayout({
   // the layout, so it never remounts between "/" and "/changelog": the tab and
   // the notices' dismissals survive the visit. "/" renders the tabs (AppShell's
   // own state); every other route renders its page inside the frame's main.
+  // v0.26.0: SiteAnalytics, outside the frame, sends Vercel each page view
+  // with its address redacted (site-analytics.tsx).
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
@@ -55,6 +58,7 @@ export default function RootLayout({
       >
         <ThemeSync />
         <AppShell>{children}</AppShell>
+        <SiteAnalytics />
       </body>
     </html>
   );

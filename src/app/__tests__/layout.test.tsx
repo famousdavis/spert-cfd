@@ -3,7 +3,7 @@
 // See LICENSE file in the project root for full license text.
 
 import { Children, isValidElement, type ReactElement, type ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 /**
  * The root layout carries the theme's three pieces (v0.20.0, DASH26 RD2; PR
@@ -30,6 +30,14 @@ async function layout() {
 }
 
 describe('the root layout', () => {
+  // v0.26.0: the first import of the layout loads the whole frame (and, since
+  // v0.26.0, the analytics SDK). Alone it takes about 2 s; under the full
+  // suite's load it passed the 5 s test timeout once. Paid here, once, with
+  // its own timeout, so no case below is timed on a cold import.
+  beforeAll(async () => {
+    await layout();
+  }, 30_000);
+
   it('<html> carries suppressHydrationWarning (the class is set before React hydrates it)', async () => {
     const { html } = await layout();
     expect(html.type).toBe('html');
