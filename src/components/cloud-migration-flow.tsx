@@ -168,7 +168,7 @@ export const CloudMigrationFlow = forwardRef<
             {migration.localCount !== 1 ? 's' : ''}. Upload to cloud?
           </p>
           <p className="mb-3 text-blue-800 dark:text-gray-200">
-            Projects already in your account aren&apos;t uploaded. Their copies stay in this browser.
+            Projects copied here from your account aren&apos;t uploaded if your account still has them. They stay in this browser.
           </p>
           <label className="flex items-center gap-2 mb-3 text-blue-700 dark:text-blue-200">
             <input

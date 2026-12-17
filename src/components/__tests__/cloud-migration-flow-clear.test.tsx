@@ -189,6 +189,6 @@ it('the question, before the upload, says which projects are not uploaded', asyn
   render(<CloudMigrationFlow ref={ref} />);
   act(() => ref.current!.requestCloudSwitch());
   expect(screen.getByText(/Upload to cloud\?/).textContent).toBe('You have 2 local projects. Upload to cloud?');
-  expect(screen.getByText("Projects already in your account aren't uploaded. Their copies stay in this browser.")).toBeTruthy();
+  expect(screen.getByText("Projects copied here from your account aren't uploaded if your account still has them. They stay in this browser.")).toBeTruthy();
   expect((screen.getByRole('checkbox', { name: CLEAR }) as HTMLInputElement).checked).toBe(false);
 });

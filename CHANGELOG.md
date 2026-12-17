@@ -2,7 +2,7 @@
 
 All notable changes to SPERT® CFD are documented here.
 
-## v0.26.1 — Work you do on a kept local copy is no longer lost (December 17, 2026)
+## v0.26.1 — Work on a kept local copy is no longer lost when you upload or keep a copy again (December 17, 2026)
 
 - **Work you do on a kept local copy is no longer lost when you upload.** If you chose Keep Local Copy, worked on the copy, and later uploaded with "Clear local copies after upload" ticked, the project was skipped because your account already had it, and then your copy was deleted. Only projects that were uploaded, and haven't changed since, are cleared now.
 - **Keeping a local copy again no longer replaces the one you worked on.** Your changed copy stays, with "(copy)" after its name, beside the fresh one from your account. The first time, a copy you kept before this release may be saved this way even if you didn't change it.
