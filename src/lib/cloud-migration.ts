@@ -16,6 +16,7 @@ import type { Firestore } from 'firebase/firestore';
 import type { Project, ChangeLogEntry } from '@/types';
 import type { StorageDriver } from './storage-driver';
 import { PROJECTS_COL } from './firestore-helpers';
+import { deleteProject, readProjectText } from './storage';
 import { writeUploadedPref } from './firestore-prefs';
 import { projectPrefOf, type ProjectPref, type ProjectPrefs } from './project-prefs';
 
@@ -144,14 +145,23 @@ export class UploadError extends Error {
 }
 
 /**
- * Delete all local projects after successful migration.
- * Optional post-upload cleanup — called only if user confirms.
+ * The "clear the local copies" step after an upload, only when the person
+ * ticked it. v0.26.1: removes a local project only if this upload put it in
+ * the account (`pairs`) AND its stored text is still exactly what the upload
+ * read (`readAs`, local id → text). Until v0.26.0 it removed every listed
+ * project: one the upload skipped because the account already had it, with the
+ * work done on it here, one another tab had made since, and an edit made while
+ * the upload ran.
+ *
+ * ⚠️ Synchronous on purpose: nothing may be awaited between the comparison and
+ * the removal.
  */
-export async function clearLocalProjects(
-  localDriver: StorageDriver,
-): Promise<void> {
-  const list = await localDriver.loadProjectList();
-  for (const entry of list) {
-    await localDriver.deleteProject(entry.id);
+export function clearUploadedProjects(
+  pairs: UploadResult['pairs'],
+  readAs: ReadonlyMap<string, string>,
+): void {
+  for (const [localId] of pairs) {
+    const read = readAs.get(localId);
+    if (read !== undefined && readProjectText(localId) === read) deleteProject(localId);
   }
 }

@@ -17,7 +17,6 @@ const h = vi.hoisted(() => ({
   projects: [] as ProjectListItem[],
   switchMode: vi.fn(),
   migrate: vi.fn(),
-  clear: vi.fn(async (..._args: unknown[]) => {}),
   driver: null as unknown,
 }));
 vi.mock('@/contexts/storage-context', () => ({ useStorage: () => ({ driver: h.driver, switchMode: h.switchMode }) }));
@@ -27,7 +26,7 @@ vi.mock('@/lib/firebase', () => ({ db: {} }));
 vi.mock('@/lib/firestore-driver', () => ({ createFirestoreDriver: () => ({}) }));
 vi.mock('@/lib/cloud-migration', () => ({
   migrateLocalToCloud: (...args: unknown[]) => h.migrate(...args),
-  clearLocalProjects: (...args: unknown[]) => h.clear(...args),
+  clearUploadedProjects: () => {},
 }));
 
 import { CloudMigrationFlow, type CloudMigrationFlowHandle } from '../cloud-migration-flow';

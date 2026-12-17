@@ -32,7 +32,8 @@ import { useStorage } from '@/contexts/storage-context';
 import { useAuth } from '@/contexts/auth-context';
 import { useProjectList } from '@/contexts/project-list-context';
 import { createFirestoreDriver } from '@/lib/firestore-driver';
-import { migrateLocalToCloud, clearLocalProjects } from '@/lib/cloud-migration';
+import { migrateLocalToCloud, clearUploadedProjects } from '@/lib/cloud-migration';
+import { readProjectText } from '@/lib/storage';
 import { readLocalPrefs } from '@/lib/local-prefs';
 import { db } from '@/lib/firebase';
 import { LS_HAS_UPLOADED } from '@/lib/constants';
@@ -99,9 +100,15 @@ export const CloudMigrationFlow = forwardRef<
     try {
       const localDriver = driver;
       const fullProjects: Project[] = [];
+      // v0.26.1: each project's stored text as the upload read it, for the
+      // clear below. Taken AFTER the read, which rewrites an older version's
+      // text: taken before, such a project would never match and never clear.
+      const readAs = new Map<string, string>();
       for (const p of projects) {
         const full = await localDriver.loadProject(p.id);
+        const text = readProjectText(p.id);
         if (full) fullProjects.push(full);
+        if (text !== null) readAs.set(p.id, text);
       }
 
       const cloudDriver = createFirestoreDriver(user.uid, db);
@@ -120,7 +127,7 @@ export const CloudMigrationFlow = forwardRef<
       localStorage.setItem(LS_HAS_UPLOADED, 'true');
 
       if (clearLocal) {
-        await clearLocalProjects(localDriver);
+        clearUploadedProjects(result.pairs, readAs);
       }
 
       setMigration({ status: 'done', uploaded: result.uploaded, skipped: result.skipped, prefsNotCarried: result.prefsNotCarried });
@@ -156,9 +163,12 @@ export const CloudMigrationFlow = forwardRef<
     <>
       {migration.status === 'confirm' && (
         <div className="rounded border border-blue-200 dark:border-blue-700 bg-blue-50 dark:bg-blue-900/30 p-4 text-sm">
-          <p className="mb-3 text-blue-800 dark:text-gray-200">
+          <p className="mb-1 text-blue-800 dark:text-gray-200">
             You have <strong>{migration.localCount}</strong> local project
             {migration.localCount !== 1 ? 's' : ''}. Upload to cloud?
+          </p>
+          <p className="mb-3 text-blue-800 dark:text-gray-200">
+            Projects already in your account aren&apos;t uploaded. Their copies stay in this browser.
           </p>
           <label className="flex items-center gap-2 mb-3 text-blue-700 dark:text-blue-200">
             <input
@@ -168,7 +178,7 @@ export const CloudMigrationFlow = forwardRef<
               checked={clearLocal}
               onChange={(e) => setClearLocal(e.target.checked)}
             />
-            Clear local copies after upload
+            After the upload, clear the local copies of the projects that were uploaded
           </label>
           <div className="flex gap-2">
             <button
@@ -196,6 +206,8 @@ export const CloudMigrationFlow = forwardRef<
       {migration.status === 'done' && (
         <div className="rounded border border-green-200 dark:border-green-700 bg-green-50 dark:bg-green-900/30 p-4 text-sm text-green-800 dark:text-green-100">
           Migration complete: {migration.uploaded} uploaded, {migration.skipped} skipped.
+          {migration.skipped > 0 &&
+            " Skipped projects were already in your account, so they weren't uploaded. Their copies in this browser are still here. Changes you made to them here aren't in your account."}
           {migration.prefsNotCarried.length > 0 && (
             <p className="mt-2">
               {`Tile colors and archive did not carry for ${migration.prefsNotCarried.map((n) => `"${n}"`).join(', ')}. The projects are in Cloud Storage; set their colors or archive again there.`}

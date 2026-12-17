@@ -2,7 +2,7 @@
 // Licensed under the GNU General Public License v3.0.
 // See LICENSE file in the project root for full license text.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Project } from '@/types';
 import type { StorageDriver, ProjectListItem } from '../storage-driver';
 
@@ -25,7 +25,9 @@ vi.mock('firebase/firestore', () => ({
 
 // ── Import after mocks ──────────────────────────────────
 
-import { migrateLocalToCloud, clearLocalProjects } from '../cloud-migration';
+import { migrateLocalToCloud, clearUploadedProjects } from '../cloud-migration';
+import { createLocalStorageDriver } from '../local-storage-driver';
+import { readProjectText } from '../storage';
 
 // ── Helpers ─────────────────────────────────────────────
 
@@ -178,15 +180,31 @@ describe('migrateLocalToCloud', () => {
   });
 });
 
-describe('clearLocalProjects', () => {
-  it('deletes all local projects', async () => {
-    const p1 = sampleProject('p1', 'Project 1');
-    const p2 = sampleProject('p2', 'Project 2');
-    const localDriver = createMockDriver([p1, p2]);
+// v0.26.1 (ACCT26, R1): replaces clearLocalProjects, which deleted every local
+// project, uploaded or not. The whole flow is in cloud-migration-flow-clear.test.tsx.
+describe('clearUploadedProjects', () => {
+  beforeEach(() => {
+    const store = new Map<string, string>();
+    const localStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => { store.set(k, v); },
+      removeItem: (k: string) => { store.delete(k); },
+    };
+    vi.stubGlobal('window', { localStorage });
+    vi.stubGlobal('localStorage', localStorage);
+  });
+  afterEach(() => vi.unstubAllGlobals());
 
-    await clearLocalProjects(localDriver);
+  it('deletes the local projects that landed and have not changed since they were read, and no other', async () => {
+    const local = createLocalStorageDriver();
+    for (const id of ['landed', 'changed', 'skipped', 'unread', 'gone']) await local.createProject(sampleProject(id, id));
+    const readAs = new Map(['landed', 'changed', 'skipped', 'gone'].map((id) => [id, readProjectText(id)!]));
+    await local.saveProject({ ...sampleProject('changed', 'changed'), name: 'changed since' });
+    await local.deleteProject('gone');
+    await local.createProject(sampleProject('new', 'made since'));
 
-    const list = await localDriver.loadProjectList();
-    expect(list).toHaveLength(0);
+    clearUploadedProjects([['landed', 'landed'], ['changed', 'x1'], ['unread', 'x2'], ['gone', 'x3']], readAs);
+
+    expect((await local.loadProjectList()).map((p) => p.name)).toEqual(['changed since', 'skipped', 'unread', 'made since']);
   });
 });

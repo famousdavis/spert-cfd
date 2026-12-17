@@ -2,7 +2,7 @@
 // Licensed under the GNU General Public License v3.0.
 // See LICENSE file in the project root for full license text.
 
-export const APP_VERSION = '0.26.0';
+export const APP_VERSION = '0.26.1';
 
 /** The tagline under the header's title, the About tab's subtitle and the page's
  *  metadata description (v0.17.9). One constant, so they never disagree:
@@ -75,3 +75,10 @@ export const LS_HAS_UPLOADED = 'spertcfd-has-uploaded-to-cloud';
  * memory only, read from `spertcfd_settings/{uid}.projectPrefs`.
  */
 export const LS_PROJECT_PREFS = 'spertcfd-project-prefs';
+
+/**
+ * v0.26.1: what Keep Local Copy last wrote here, `{ [projectId]: fingerprint }`
+ * (`kept-copies.ts`), so the next one can tell a copy nobody worked on from one
+ * someone did. No project content. Kept at sign-out, as the copies are.
+ */
+export const LS_KEPT_COPIES = 'spertcfd-kept-copies';
