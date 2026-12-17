@@ -13,6 +13,8 @@ import {
   importProject,
   validateProjectData,
   sanitizeCloudFields,
+  readProjectText,
+  parseProjectText,
   INDEX_KEY,
 } from '../storage';
 import { DATA_VERSION } from '../migrations';
@@ -55,6 +57,33 @@ beforeEach(() => {
 });
 
 // ── Tests ────────────────────────────────────────────────
+
+// v0.26.1: Keep Local Copy looks at what this browser holds before deciding
+// whether to touch it, so looking must write nothing.
+describe('readProjectText and parseProjectText', () => {
+  const key = 'cfd-lab-project-p1';
+  const text = (over: object) => JSON.stringify({ ...createSampleProject(), id: 'p1', ...over });
+
+  it('reads an older version as loadProject does, without rewriting it', () => {
+    const old = text({ _version: '0.1.0', owner: 7 });
+    store[key] = old;
+    const read = parseProjectText(readProjectText('p1')!);
+    expect(store[key]).toBe(old);
+    expect(read).toEqual(loadProject('p1')); // the control: this one rewrites
+    expect(read).not.toHaveProperty('owner');
+    expect(store[key]).not.toBe(old);
+  });
+
+  it.each([['not JSON', '{'], ['null', 'null'], ['an old version with no days', '{"name":"x","_version":"0.1.0"}']])('%s reads as null, and stays as it is', (_what, bad) => {
+    store[key] = bad;
+    expect(parseProjectText(readProjectText('p1')!)).toBeNull();
+    expect(store[key]).toBe(bad);
+  });
+
+  it('no stored value reads as null', () => {
+    expect(readProjectText('p1')).toBeNull();
+  });
+});
 
 describe('Storage Index', () => {
   it('returns default index when nothing stored', () => {

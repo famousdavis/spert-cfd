@@ -80,6 +80,28 @@ export function loadProject(id: string): Project | null {
   }
 }
 
+/** One project's stored text, exactly as this browser holds it, listed or not; null when there is none (v0.26.1). */
+export function readProjectText(id: string): string | null {
+  return localStorage.getItem(projectKey(id));
+}
+
+/**
+ * The project in a stored text, read as `loadProject` reads it but writing
+ * nothing (v0.26.1): `loadProject` rewrites an older version's text, even one
+ * it then cannot read. Null when it cannot be read.
+ */
+export function parseProjectText(text: string): Project | null {
+  try {
+    const parsed = JSON.parse(text);
+    const project = needsProjectMigration(parsed) ? migrateProject(parsed) : (parsed as Project);
+    if (!validateProjectData(project)) return null;
+    sanitizeCloudFields(project as unknown as Record<string, unknown>);
+    return project;
+  } catch {
+    return null;
+  }
+}
+
 export function saveProject(project: Project): void {
   if (typeof window === 'undefined') return;
 

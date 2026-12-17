@@ -79,7 +79,9 @@ export function SwitchToLocalDialog({
           </p>
           <p className="text-xs text-gray-500 dark:text-gray-400">
             <strong>Keep Local Copy</strong> copies your cloud projects into
-            this browser. <strong>Discard</strong> leaves them in the cloud
+            this browser. If you&apos;ve changed a copy you kept here before,
+            it&apos;s kept too, with &quot;(copy)&quot; after its name.{' '}
+            <strong>Discard</strong> leaves them in the cloud
             (accessible on re-sign-in) but clears this browser&apos;s
             active-project pointer.
           </p>

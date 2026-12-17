@@ -125,6 +125,7 @@ import { createLocalStorageDriver } from '@/lib/local-storage-driver';
 import {
   LS_ACTIVE_PROJECT,
   LS_HAS_UPLOADED,
+  LS_KEPT_COPIES,
   LS_STORAGE_MODE,
   LS_TOS_ACCEPTED_VERSION,
   TOS_VERSION,
@@ -315,10 +316,10 @@ describe('a project created in local mode is still there after signing out of cl
     expect(shownNames()).toContain('Made while local');
   });
 
-  it('R2 Upload with "Clear local copies after upload" unchecked, then Sign out', async () => {
+  it('R2 Upload with the "clear the local copies" box unchecked, then Sign out', async () => {
     await localUserSignsIn();
     await click(/Cloud Storage/, 'radio');
-    expect((screen.getByRole('checkbox', { name: /Clear local copies/ }) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole('checkbox', { name: /clear the local copies/ }) as HTMLInputElement).checked).toBe(false);
     await click('Upload');
     expect(mode()).toBe('cloud');
     expect(shownNames()).toContain('Made while local'); // the cloud copy
@@ -354,6 +355,8 @@ describe('a project created in local mode is still there after signing out of cl
     const kept = await storedLocalNames();
     expect(kept).toContain('Team board, edited while local');
     expect(kept).toContain('Made while local');
+    // v0.26.1: the record of what was kept stays with the copies it is about.
+    expect(Object.keys(JSON.parse(localStorage.getItem(LS_KEPT_COPIES)!))).toEqual(['team1']);
   });
 
   it('R4 work done signed out after a cloud sign-out, then sign in (straight to cloud, no prompt), then Sign out', async () => {
