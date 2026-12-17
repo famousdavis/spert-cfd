@@ -134,6 +134,17 @@ describe('CL-03: a kept copy someone worked on', () => {
     for (const field of ['owner', 'members', '_originRef', '_changeLog']) expect(stored(copyId)).not.toHaveProperty(field);
   });
 
+  it.each<[string, ProjectPrefs[string]]>([
+    ['a colour and no archive', { color: 'purple' }],
+    ['an archive and no colour', { archived: true }],
+  ])('carries %s', async (_what, pref) => {
+    await keep();
+    record('c1', 2);
+    store.set(LS_PROJECT_PREFS, JSON.stringify({ c1: pref }));
+    await keep();
+    expect(JSON.parse(store.get(LS_PROJECT_PREFS)!)).toEqual({ [listed()[1]]: pref });
+  });
+
   it('three rounds of work make three copies, each with its own', async () => {
     for (const day of [2, 3, 4]) {
       await keep();
@@ -211,6 +222,26 @@ describe('when and what it tests', () => {
     expect(held()).toEqual(['Board{1}', 'Board (copy){1,5}']);
   });
 
+  // The fake account above answers within one task, so no other tab could act
+  // between the test and the write. This one takes a task of its own for each
+  // read, and the other tab's day comes in the very next one.
+  it('nothing is awaited on the network between the test and the write: a day recorded in the next task is not overwritten', async () => {
+    await keep();
+    record('c1', 2);
+    let reads = 0;
+    const slow = {
+      ...cloud(),
+      loadProject: async () => {
+        await new Promise((res) => setTimeout(res, 0));
+        if (reads++ === 0) setTimeout(() => record('c1', 5), 0);
+        return structuredClone(account[0]);
+      },
+    } as unknown as StorageDriver;
+    await keepLocalCopy([{ id: 'c1', name: 'Board' }], slow);
+    await new Promise((res) => setTimeout(res, 20));
+    expect(held()).toEqual(['Board{1,5}', 'Board (copy){1,2}']);
+  });
+
   it('a stored value no list names is saved too, right after the fresh one, and both are listed', async () => {
     account.push(project('c2', 'Other', [1]));
     await keep();
@@ -245,6 +276,14 @@ describe('the copy\'s name', () => {
     account.push(project('c2', 'Board (copy)', [8]));
     await keep();
     expect(held()).toEqual(['Board{1}', 'Board (copy 2){1,2}', 'Board (copy){8}']);
+  });
+
+  it('is free of the account\'s name just read, which the tab\'s list does not have yet', async () => {
+    await keep();
+    record('c1', 2);
+    account[0] = project('c1', 'Board (copy)', [1]);
+    await keepLocalCopy([{ id: 'c1', name: 'Board' }], cloud());
+    expect(held()).toEqual(['Board (copy){1}', 'Board (copy 2){1,2}']);
   });
 });
 
