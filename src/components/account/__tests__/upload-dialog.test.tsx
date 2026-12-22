@@ -103,6 +103,26 @@ describe('the dialog', () => {
     expect(line()).not.toContain('were moved');
   });
 
+  it('"Keep a copy" starts unticked for each result, whatever the last one was closed with', async () => {
+    await loadApp();
+    await enter('u1');
+    const keep = () => within(dialog()).getByRole('checkbox') as HTMLInputElement;
+    await click('Review…');
+    tick(/^First/);
+    await click('Move 1 project');
+    expect(keep().checked).toBe(false);
+    tick(/^Keep a copy in this browser/);
+    expect(keep().checked).toBe(true);
+    await click('Close', dialog().lastElementChild as HTMLElement);
+    expect(localStorage.getItem('cfd-lab-project-b1')).not.toBeNull();
+    await click('Review…');
+    tick(/^Second/);
+    await click('Move 1 project');
+    expect(keep().checked).toBe(false);
+    await click('Close', dialog().lastElementChild as HTMLElement);
+    expect(localStorage.getItem('cfd-lab-project-b2')).toBeNull();
+  });
+
   it('what could not be moved is named, with why', async () => {
     await loadApp();
     await enter('u1');

@@ -89,6 +89,23 @@ describe('the list has come', () => {
     expect(button('Add Row')).toBeTruthy();
   });
 
+  it('another project opened while one is open, with no connection: never the first under the second\'s name', async () => {
+    putInAccount('u1', aProject('c2', 'Second'));
+    await loadApp();
+    await click('Open CFD for Theirs');
+    expect(button('Add Row')).toBeTruthy();
+    world().online = false;
+    await click('Projects');
+    await click('Open CFD for Second');
+    expect(main()).toContain(WORDS);
+    expect(screen.queryByRole('button', { name: 'Add Row' })).toBeNull();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).not.toBe('Theirs');
+    world().online = true;
+    await later(15_000);
+    expect(main()).not.toContain(WORDS);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Second');
+  });
+
   it.each(['permission-denied', 'refused by the rules: not a member any more'])('a refusal is not the connection (%s)', async (how) => {
     await loadApp();
     if (how === 'permission-denied') world().fails = (what) => (what === 'get spertcfd_projects/c1' ? how : undefined);

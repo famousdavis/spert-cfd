@@ -625,6 +625,21 @@ describe('signed out elsewhere [9.3]', () => {
     expect(page.getSession().notice).toEqual({ kind: 'elsewhere', kept: false, lost: true });
   });
 
+  it('unsent work this browser has no room to keep is lost, and said', async () => {
+    const page = await signedIn();
+    stick();
+    await edit(page);
+    const real = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k, v) {
+      if (k.includes(':unsent:')) throw new DOMException('full', 'QuotaExceededError');
+      real.call(this, k, v);
+    });
+    world().report(null);
+    await settle();
+    expect(holdsIn()).toEqual([]);
+    expect(page.getSession().notice).toEqual({ kind: 'elsewhere', kept: false, lost: true });
+  });
+
   it('a value being typed is in the hold', async () => {
     const page = await signedIn();
     stick();

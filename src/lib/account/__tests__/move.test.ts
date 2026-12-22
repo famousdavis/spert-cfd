@@ -668,6 +668,20 @@ describe('when the offer opens by itself [T5]', () => {
     await vi.advanceTimersByTimeAsync(2_000);
     expect(isOpen(page)).toBe(true);
   });
+
+  it('never over what the person has open: a result stays until its Close', async () => {
+    sessionStorage.setItem('spert:pendingInviteToken', 'tok');
+    const page = await loadPage();
+    await touch(page);
+    await signInHere(page);
+    const result = await move(page, 'b1');
+    expect([result.moved.length, offered(page)]).toEqual([1, ['Other, edited']]);
+    window.dispatchEvent(new Event('spert:invite-claim-settled'));
+    await settle();
+    expect(page.getSession().offer.result).toBe(result);
+    await page.closeResult(false);
+    expect([here(), isOpen(page)]).toEqual([null, false]);
+  });
 });
 
 it('a copy "Keep Local Copy" made is recognised by its mark, though the account has changed since', async () => {

@@ -150,6 +150,21 @@ describe('an ending', () => {
     expect(holdKeys()).toHaveLength(1);
   });
 
+  it('a change that lands after it leaves the hold of the newer one as it is', async () => {
+    page.types(5);
+    await wait(200);
+    await page.account.step('ok');
+    page.types(6);
+    expect(page.driver.endSession!('keep').held).toHaveLength(1);
+    const [key] = holdKeys();
+    const kept = localStorage.getItem(key);
+    expect(JSON.parse(kept!).project.snapshots[0].counts.s1).toBe(6);
+    await page.account.step('ok');
+    await page.account.step('ok');
+    await wait(60_000);
+    expect([holdKeys(), localStorage.getItem(key)]).toEqual([[key], kept]);
+  });
+
   it('answers the savers, whose writes are moot', async () => {
     const save = page.renames('B');
     await settle();
