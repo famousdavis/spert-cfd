@@ -15,10 +15,10 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
 vi.mock('@/contexts/auth-context', () => ({
-  useAuth: () => ({ user: null }),
+  useAuth: () => ({ user: null, status: 'signedOut', firebaseAvailable: true }),
 }));
 vi.mock('@/contexts/storage-context', () => ({
-  useStorage: () => ({ mode: 'local' }),
+  useStorage: () => ({ driver: { mode: 'local' } }),
 }));
 
 import { AppHeader } from '../app-header';
@@ -28,7 +28,7 @@ const TAGLINE = 'Cumulative Flow Diagram tool for agile teams';
 
 describe('the tagline, "Cumulative Flow Diagram tool for agile teams"', () => {
   it('is shown in the header, under the title', () => {
-    const { container } = render(<AppHeader onNavigateHome={vi.fn()} onOpenModal={vi.fn()} />);
+    const { container } = render(<AppHeader onNavigateHome={vi.fn()} />);
     const header = container.querySelector('header') as HTMLElement;
     const line = screen.getByText(TAGLINE);
     expect(header.contains(line)).toBe(true);

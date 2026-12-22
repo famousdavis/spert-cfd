@@ -42,7 +42,7 @@ export const CLOSED_OFFER: Offer = { open: false, firstVisit: false, moving: fal
 export interface Session {
   status: 'restoring' | 'signedOut' | 'signedIn';
   user: User | null;
-  /** Where the page reads. `writeTarget()` is where it writes. */
+  /** Where the page reads and writes. While the gate is shut, or once it is another's turn, a write into it is dropped (`gated`). */
   driver: StorageDriver;
   /** False until the account's first list has been read, or has failed. */
   gateOpen: boolean;
@@ -68,7 +68,28 @@ const BLANK = {
   user: null, restoreTimedOut: false, signingIn: null, signInFailure: null, signingOut: false, question: null,
   notice: null, saveLost: false, dialogOpen: false, announcement: '', candidates: [], offer: CLOSED_OFFER,
 };
-const signedOut = (): Session => ({ ...BLANK, status: 'signedOut', driver: browserDriver(), gateOpen: true });
+const WRITES = [
+  'createProject', 'saveProject', 'renameProject', 'replaceProject', 'deleteProject', 'setActiveProjectId', 'moveProject',
+  'setProjectPref', 'removeCollaborator', 'changeMemberRole', 'leaveProject', 'revokeInvite', 'resendInvite',
+] as const satisfies readonly (keyof StorageDriver)[];
+
+/**
+ * `driver`, whose writes go through only while it is the page's and the gate is open (§4.5). What the page began in one
+ * place, and finishes after a sign-in or a sign-out, is dropped: it never lands in the other.
+ */
+export function gated(driver: StorageDriver): StorageDriver {
+  const page = Object.defineProperties({}, Object.getOwnPropertyDescriptors(driver)) as StorageDriver;
+  const open = () => state.gateOpen && state.driver === page;
+  for (const name of WRITES) {
+    if (!driver[name]) continue;
+    const write = (...args: unknown[]) =>
+      ((open() ? driver : closedGate)[name] as (...a: unknown[]) => unknown)(...args);
+    Object.assign(page, { [name]: write });
+  }
+  return page;
+}
+
+const signedOut = (): Session => ({ ...BLANK, status: 'signedOut', driver: gated(browserDriver()), gateOpen: true });
 
 function initial(): Session {
   if (!auth || readKey(KEYS.hint) === null) return signedOut();
@@ -79,8 +100,8 @@ let state: Session = initial();
 const listeners = new Set<() => void>();
 
 export const getSession = (): Session => state;
-const onServer = signedOut();
-/** The server knows no hint. */
+/** The page as it is built knows neither the hint nor this browser's projects: it shows neither place. */
+const onServer: Session = { ...BLANK, status: 'restoring', driver: closedGate, gateOpen: false };
 export const getServerSession = (): Session => onServer;
 
 export function patchSession(next: Partial<Session>): void {
@@ -93,5 +114,3 @@ export function subscribeSession(listener: () => void): () => void {
   return () => { listeners.delete(listener); };
 }
 
-/** Where the page writes: nowhere, while it shows neither place. */
-export const writeTarget = (): StorageDriver => (state.gateOpen ? state.driver : closedGate);

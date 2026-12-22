@@ -13,8 +13,8 @@ import type { ReactNode } from 'react';
 
 const { passThrough } = vi.hoisted(() => ({ passThrough: ({ children }: { children: ReactNode }) => children }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/', useRouter: () => ({ push: vi.fn() }) }));
-vi.mock('@/contexts/auth-context', () => ({ AuthProvider: passThrough, useAuth: () => ({ user: null }) }));
-vi.mock('@/contexts/storage-context', () => ({ StorageProvider: passThrough, useStorage: () => ({ mode: 'local' }) }));
+vi.mock('@/contexts/auth-context', () => ({ AuthProvider: passThrough, useAuth: () => ({ user: null, status: 'signedOut', firebaseAvailable: true }) }));
+vi.mock('@/contexts/storage-context', () => ({ useStorage: () => ({ driver: { mode: 'local' } }) }));
 vi.mock('@/contexts/project-list-context', () => ({
   ProjectListProvider: passThrough,
   useProjectList: () => ({ isLoaded: true, projects: [], switchProject: vi.fn() }),
@@ -24,7 +24,6 @@ vi.mock('../invitation-banner', () => ({ InvitationBanner: () => null }));
 vi.mock('../first-run-banner', () => ({ FirstRunBanner: () => null }));
 vi.mock('../local-storage-warning-banner', () => ({ LocalStorageWarningBanner: () => null }));
 vi.mock('../cloud-load-notice-banner', () => ({ CloudLoadNoticeBanner: () => null }));
-vi.mock('../cloud-storage-modal', () => ({ CloudStorageModal: () => null }));
 vi.mock('../projects-tab', () => ({ ProjectsTab: () => <p>projects body</p> }));
 vi.mock('../project-dashboard', () => ({ ProjectDashboard: () => null }));
 vi.mock('../settings-tab', () => ({ SettingsTab: () => null }));

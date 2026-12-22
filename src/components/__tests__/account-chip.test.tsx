@@ -12,11 +12,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 
-const h = vi.hoisted(() => ({ user: null as null | { displayName: string; email: string }, mode: 'local' as 'local' | 'cloud' }));
-vi.mock('@/contexts/auth-context', () => ({ useAuth: () => ({ user: h.user }) }));
-vi.mock('@/contexts/storage-context', () => ({ useStorage: () => ({ mode: h.mode }) }));
+const h = vi.hoisted(() => ({ user: null as null | { displayName: string; email: string } }));
+vi.mock('@/contexts/auth-context', () => ({ useAuth: () => ({ user: h.user, status: h.user ? 'signedIn' : 'signedOut', firebaseAvailable: true }) }));
 
 import { AppHeader } from '../app-header';
 
@@ -32,11 +31,10 @@ const contrast = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)]; re
 
 const COLOUR_UTILITY = /(?:^|:)(?:text|bg|border|fill|stroke)-(?:\[#|white|black|gray|slate|blue|zinc|neutral)/;
 
-function mount(accountUnavailable = false) {
-  const onOpenModal = vi.fn();
-  const view = render(<AppHeader onNavigateHome={vi.fn()} onOpenModal={onOpenModal} accountUnavailable={accountUnavailable} />);
+function mount() {
+  const view = render(<AppHeader onNavigateHome={vi.fn()} />);
   const chip = view.container.querySelector('[data-sf="chip"]') as HTMLButtonElement;
-  return { chip, onOpenModal, ...view };
+  return { chip, ...view };
 }
 
 /** Everything in a segment that could carry a colour of its own: classes, inline styles, SVG paint. */
@@ -51,7 +49,7 @@ function ownColours(el: Element): string[] {
   return out;
 }
 
-beforeEach(() => { h.user = null; h.mode = 'local'; });
+beforeEach(() => { h.user = null; });
 
 describe('the account chip (FRAME26)', () => {
   it('signed out: "Local only" with the lock, then "Sign in", named "Sign in", in the frame\'s segments', () => {
@@ -70,7 +68,6 @@ describe('the account chip (FRAME26)', () => {
 
   it('signed in, cloud: the initial and first name, then the cloud in the link colour, named "Account menu"', () => {
     h.user = { displayName: 'Ada Lovelace', email: 'ada@example.com' };
-    h.mode = 'cloud';
     const { chip } = mount();
     expect(chip).toBe(screen.getByRole('button', { name: 'Account menu' }));
     expect(chip.getAttribute('aria-haspopup')).toBe('dialog');
@@ -80,15 +77,6 @@ describe('the account chip (FRAME26)', () => {
     expect(act.className).toBe('sf-chip-act');
     expect(act.querySelector('path')!.getAttribute('fill')).toBe('currentColor');
     expect(ownColours(act)).toEqual([]);
-  });
-
-  it('signed in, local: the lock in the muted colour, by token, never a fixed one', () => {
-    h.user = { displayName: 'Ada Lovelace', email: 'ada@example.com' };
-    const { chip } = mount();
-    expect(chip.getAttribute('aria-label')).toBe('Account menu');
-    const act = chip.querySelector('.sf-chip-act')!;
-    expect(act.querySelector('rect')!.getAttribute('stroke')).toBe('currentColor');
-    expect(act.firstElementChild!.className).toBe('flex text-(--sf-text-muted)');
   });
 
   it('every chip text and icon meets its bar at rest and on the hover ground, in both themes', () => {
@@ -101,23 +89,5 @@ describe('the account chip (FRAME26)', () => {
     }
     // Control: the old "Local only" on white fails.
     expect(contrast('#99a1af', '#ffffff')).toBeLessThan(4.5);
-  });
-
-  it('a click opens Cloud Storage once the app has loaded', () => {
-    const { chip, onOpenModal } = mount(false);
-    expect(chip.hasAttribute('aria-disabled')).toBe(false);
-    fireEvent.click(chip);
-    expect(onOpenModal).toHaveBeenCalledTimes(1);
-  });
-
-  it('while loading: aria-disabled, still focusable and not disabled, its look at rest, and a click does nothing', () => {
-    const { chip, onOpenModal } = mount(true);
-    expect(chip.getAttribute('aria-disabled')).toBe('true');
-    expect(chip.disabled).toBe(false);
-    expect(chip.className).toBe('sf-chip');
-    chip.focus();
-    expect(document.activeElement).toBe(chip);
-    fireEvent.click(chip);
-    expect(onOpenModal).not.toHaveBeenCalled();
   });
 });

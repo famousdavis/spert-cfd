@@ -5,7 +5,7 @@
 
 // CloudLoadNoticeBanner and its store (v0.16.4) — the notice names the
 // project in which a cloud-load check set something aside, never the value;
-// "Got it" closes it for the session; a sign-out (runDataReset) forgets it.
+// "Got it" closes it for the session; a sign-out forgets it.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
@@ -15,7 +15,6 @@ vi.mock('@/contexts/project-list-context', () => ({ useProjectList: () => list }
 
 import { CloudLoadNoticeBanner } from '../cloud-load-notice-banner';
 import { noteCloudSetAside, clearCloudSetAsideNotices, getCloudSetAsideProjects } from '@/lib/cloud-load-notices';
-import { runDataReset } from '@/lib/app-data-reset-registry';
 
 describe('CloudLoadNoticeBanner', () => {
   beforeEach(() => {
@@ -60,10 +59,10 @@ describe('CloudLoadNoticeBanner', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
-  it('is forgotten at sign-out, through the data reset registry', () => {
+  it('is forgotten at every ending of a session', () => {
     noteCloudSetAside('p1', 'snapshot');
     expect(getCloudSetAsideProjects()).toEqual(['p1']);
-    runDataReset();
+    act(() => clearCloudSetAsideNotices());
     expect(getCloudSetAsideProjects()).toEqual([]);
   });
 });

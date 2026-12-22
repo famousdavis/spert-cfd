@@ -6,7 +6,6 @@
 
 import type { MouseEvent } from 'react';
 import Link from 'next/link';
-import { useStorage } from '@/contexts/storage-context';
 import { useAuth } from '@/contexts/auth-context';
 import { getFirstName } from '@/lib/user-display';
 import { APP_DESCRIPTION } from '@/lib/constants';
@@ -48,15 +47,6 @@ import { HeaderThemeToggle } from './theme-toggle';
 interface AppHeaderProps {
   /** Shows the Projects tab (and leaves any other route). */
   onNavigateHome: () => void;
-  /** Opens Cloud Storage from the account chip. */
-  onOpenModal: () => void;
-  /**
-   * True while the app is still loading (contract §7: the frame renders first).
-   * Cloud Storage needs the project list, so the chip is announced as
-   * unavailable (`aria-disabled`), stays focusable and in its resting look, and
-   * a click does nothing until the load ends.
-   */
-  accountUnavailable?: boolean;
 }
 
 /** The lock and the cloud draw in `currentColor`: the segment's own colour. */
@@ -80,11 +70,9 @@ function LockIcon() {
   );
 }
 
-export function AppHeader({ onNavigateHome, onOpenModal, accountUnavailable = false }: AppHeaderProps) {
-  const { mode } = useStorage();
+export function AppHeader({ onNavigateHome }: AppHeaderProps) {
   const { user } = useAuth();
 
-  const isCloudSignedIn = mode === 'cloud' && !!user;
   const isSignedIn = !!user;
 
   const firstName = getFirstName(user?.displayName, user?.email);
@@ -106,8 +94,7 @@ export function AppHeader({ onNavigateHome, onOpenModal, accountUnavailable = fa
     type: 'button' as const,
     className: 'sf-chip',
     'data-sf': 'chip',
-    'aria-disabled': accountUnavailable ? (true as const) : undefined,
-    onClick: accountUnavailable ? undefined : onOpenModal,
+    'aria-disabled': true,
   };
 
   return (
@@ -146,9 +133,8 @@ export function AppHeader({ onNavigateHome, onOpenModal, accountUnavailable = fa
                 </span>
                 <span className="font-medium text-gray-900 dark:text-gray-100">{firstName}</span>
               </span>
-              {/* Cloud: the link colour. Signed in but local: the lock, muted like the signed-out chip's. */}
               <span className="sf-chip-act">
-                {isCloudSignedIn ? <CloudIcon /> : <span className="flex text-(--sf-text-muted)"><LockIcon /></span>}
+                <CloudIcon />
               </span>
             </button>
           ) : (

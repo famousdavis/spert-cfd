@@ -9,7 +9,7 @@
 import { flushSync } from 'react-dom';
 
 export interface Page {
-  /** Empty the list and the open project in memory, and show Projects. */
+  /** Show Projects. The list and the open project go with their driver. */
   reset(): void;
   /** Read the account's list again. */
   reloadList(): Promise<void>;

@@ -41,11 +41,7 @@ vi.mock('@/contexts/auth-context', () => ({
   }),
 }));
 vi.mock('@/contexts/storage-context', () => ({
-  StorageProvider: passThrough,
   useStorage: () => ({
-    mode: 'cloud',
-    switchMode: vi.fn(),
-    isCloudAvailable: true,
     driver: { mode: 'cloud', loadProject: async () => null },
   }),
 }));
@@ -56,7 +52,6 @@ vi.mock('@/contexts/project-list-context', () => ({
 // v0.22.0 (FRAME26): AppShell's CFD heading row reads the loaded project (none here: "CFD").
 vi.mock('@/contexts/active-project-context', () => ({ ActiveProjectProvider: passThrough, useActiveProject: () => ({ project: null }) }));
 vi.mock('../invitation-banner', () => ({ InvitationBanner: () => null }));
-vi.mock('../cloud-storage-modal', () => ({ CloudStorageModal: () => null }));
 vi.mock('../projects-tab', () => ({
   ProjectsTab: () => {
     useEffect(() => { h.mounts.projects++; }, []);

@@ -3,10 +3,9 @@
 // See LICENSE file in the project root for full license text.
 
 /**
- * The driver while the page shows neither place (v0.27.0): between two people,
- * and until the account's first list has been read. Every write into it is
- * dropped without a word, so that nothing made of one place's projects can be
- * saved in the other.
+ * The driver while the page shows neither place (v0.27.0): while a session is
+ * being restored, and between two people. Every write into it is dropped without
+ * a word, so that nothing made of one place's projects can be saved in the other.
  */
 import type { StorageDriver } from '@/lib/storage-driver';
 

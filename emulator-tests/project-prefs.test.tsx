@@ -11,7 +11,7 @@
 import { it, expect, vi, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import React from 'react'
-import { getDocs, query, collection, where, enableNetwork, onSnapshot, type Firestore } from 'firebase/firestore'
+import { query, collection, where, enableNetwork, onSnapshot, type Firestore } from 'firebase/firestore'
 import type { StorageDriver } from '@/lib/storage-driver'
 import type { Project } from '@/types'
 import { client, closeClients, newProject, seedMembers, serverSettings, sleep, track, uniqueId, waitFor } from './helpers'
@@ -36,12 +36,11 @@ vi.mock('firebase/firestore', async (original) => {
 
 let driver: StorageDriver
 vi.mock('@/contexts/storage-context', () => ({
-  useStorage: () => ({ driver, mode: 'cloud' }),
+  useStorage: () => ({ driver }),
 }))
 
 import { createFirestoreDriver } from '@/lib/firestore-driver'
 import { PROJECTS_COL, SETTINGS_COL } from '@/lib/firestore-helpers'
-import { migrateLocalToCloud, UploadError } from '@/lib/cloud-migration'
 import { ProjectListProvider, useProjectList } from '@/contexts/project-list-context'
 
 afterEach(closeClients)
@@ -230,34 +229,6 @@ it('P2: an archived tile left out of the shown ids keeps its slot through a drop
   expect((await raw(uid))?.projectOrder).toEqual([b.id, x.id, c.id, a.id])
 })
 
-it('P1, O64: the upload writes each project\'s entry under its cloud id, both fields masked', async () => {
-  const uid = uniqueId('u')
-  const db = client(uid)
-  const cloud = createFirestoreDriver(uid, db)
-  const local = [newProject(uniqueId('l'), 'L1'), newProject(uniqueId('l'), 'L2'), newProject(uniqueId('l'), 'L3')]
-  const prefs = { [local[0].id]: { color: 'teal' as const }, [local[1].id]: { archived: true as const } }
-  const result = await migrateLocalToCloud(uid, db, local, cloud, prefs)
-  expect(result.uploaded).toBe(3)
-  expect(result.prefsNotCarried).toEqual([])
-  const cloudId = Object.fromEntries(result.pairs)
-  expect(prefsOf(await raw(uid))).toEqual({ [cloudId[local[0].id]]: { color: 'teal' }, [cloudId[local[1].id]]: { archived: true } })
-})
-
-it('O64: a colour/archive write refused after the project landed names it, and every project lands once', async () => {
-  const uid = uniqueId('u')
-  const db = client(uid)
-  const cloud = createFirestoreDriver(uid, db)
-  await asOwner(uid, '', { stray: { booleanValue: true } }) // a key the rules refuse: every settings write is refused
-  const local = [newProject(uniqueId('l'), 'L1'), newProject(uniqueId('l'), 'L2')]
-  const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-  const result = await migrateLocalToCloud(uid, db, local, cloud, { [local[1].id]: { archived: true } })
-  errors.mockRestore()
-  expect(result.uploaded).toBe(2)
-  expect(result.prefsNotCarried).toEqual(['L2'])
-  const listed = await getDocs(query(collection(client(uid), PROJECTS_COL), where(`members.${uid}`, 'in', ['owner', 'editor', 'viewer'])))
-  expect(listed.docs.map((x) => x.data().name).sort()).toEqual(['L1', 'L2'])
-})
-
 it('PR #115 review (Opus-PR115-2 -09): a colour or archive write the rules refuse puts the map back from the server and is told', async () => {
   const uid = uniqueId('u')
   const d = await ready(uid)
@@ -281,26 +252,6 @@ it('PR #115 review (Opus-PR115-2 -09): a colour or archive write the rules refus
   const stored = await raw(uid)
   expect(prefsOf(stored)).toEqual({ [p1.id]: { color: 'pink' } })
   expect(stored?.stray).toBe(true)
-})
-
-it('O64: a project that fails stops the upload with the pairs so far, and the projects before it carried their entries', async () => {
-  const uid = uniqueId('u')
-  const db = client(uid)
-  const cloud = createFirestoreDriver(uid, db)
-  const ok = newProject(uniqueId('l'), 'Fits')
-  const tooBig = { ...newProject(uniqueId('l'), 'Too big'), name: 'x'.repeat(1_100_000) } // over Firestore's 1 MiB document
-  const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-  let caught: unknown
-  try {
-    await migrateLocalToCloud(uid, db, [ok, tooBig], cloud, { [ok.id]: { color: 'pink' }, [tooBig.id]: { archived: true } })
-  } catch (err) {
-    caught = err
-  }
-  errors.mockRestore()
-  expect(caught).toBeInstanceOf(UploadError)
-  const pairs = (caught as UploadError).pairs
-  expect(pairs.map(([localId]) => localId)).toEqual([ok.id])
-  expect(prefsOf(await raw(uid))).toEqual({ [pairs[0][1]]: { color: 'pink' } })
 })
 
 it('a delete the rules refuse because the project is already gone counts as made (PR #115 CI run 45112517962)', async () => {

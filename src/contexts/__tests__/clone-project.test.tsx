@@ -25,7 +25,7 @@ import type { Project } from '@/types';
 
 let driver: StorageDriver;
 vi.mock('@/contexts/storage-context', () => ({
-  useStorage: () => ({ driver, mode: driver.mode }),
+  useStorage: () => ({ driver }),
 }));
 
 import { createLocalStorageDriver } from '@/lib/local-storage-driver';

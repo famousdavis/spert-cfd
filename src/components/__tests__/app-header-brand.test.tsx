@@ -10,14 +10,14 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createEvent, fireEvent, render, screen } from '@testing-library/react';
 
-vi.mock('@/contexts/auth-context', () => ({ useAuth: () => ({ user: null }) }));
-vi.mock('@/contexts/storage-context', () => ({ useStorage: () => ({ mode: 'local' }) }));
+vi.mock('@/contexts/auth-context', () => ({ useAuth: () => ({ user: null, status: 'signedOut', firebaseAvailable: true }) }));
+vi.mock('@/contexts/storage-context', () => ({ useStorage: () => ({ driver: { mode: 'local' } }) }));
 
 import { AppHeader } from '../app-header';
 
 function mount() {
   const onNavigateHome = vi.fn();
-  const view = render(<AppHeader onNavigateHome={onNavigateHome} onOpenModal={vi.fn()} />);
+  const view = render(<AppHeader onNavigateHome={onNavigateHome} />);
   const brand = screen.getByRole('link', { name: 'SPERT® CFD' });
   return { onNavigateHome, brand, ...view };
 }

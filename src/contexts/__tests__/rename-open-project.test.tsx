@@ -100,13 +100,12 @@ vi.mock('firebase/firestore', () => ({
 
 let driver: StorageDriver;
 vi.mock('@/contexts/storage-context', () => ({
-  useStorage: () => ({ driver, mode: driver.mode }),
+  useStorage: () => ({ driver }),
 }));
 
 // ── Import after mocks ────────────────────────────────────────────────────────
 import { createLocalStorageDriver } from '@/lib/local-storage-driver';
 import { createFirestoreDriver } from '@/lib/firestore-driver';
-import { LS_ACTIVE_PROJECT } from '@/lib/constants';
 import { mergeSnapshots } from '@/lib/dates';
 import { ProjectListProvider, useProjectList } from '../project-list-context';
 import { ActiveProjectProvider, useActiveProject } from '../active-project-context';
@@ -185,7 +184,9 @@ type Hook = Awaited<ReturnType<typeof mount>>;
 /** Unmounts and mounts again over a fresh driver: what a reload shows. */
 async function reload(r: Hook, mode: Mode) {
   r.unmount();
+  const open = driver.getActiveProjectId();
   driver = mode.newDriver();
+  if (open) driver.setActiveProjectId(open); // the account's pointer is this page's only
   return mount();
 }
 
@@ -231,8 +232,8 @@ describe.each([LOCAL, CLOUD])('$name mode: renaming the open project', (mode) =>
   beforeEach(async () => {
     await mode.seed(project('p1', 'One'));
     await mode.seed(project('p2', 'Two'));
-    localStorage.setItem(LS_ACTIVE_PROJECT, 'p2');
     driver = mode.newDriver();
+    driver.setActiveProjectId('p2');
   });
 
   it.each(EDITS)('keeps the new name when the next edit is $what', async (edit) => {
@@ -302,8 +303,8 @@ describe.each([LOCAL, CLOUD])('$name mode: renaming the open project', (mode) =>
 describe('cloud mode: a name another editor gives the open project', () => {
   beforeEach(async () => {
     await CLOUD.seed(project('p2', 'Two'));
-    localStorage.setItem(LS_ACTIVE_PROJECT, 'p2');
     driver = CLOUD.newDriver();
+    driver.setActiveProjectId('p2');
   });
 
   it('is kept by the next edit, although the project list has not caught up', async () => {

@@ -12,7 +12,6 @@ import { act, cleanup, renderHook, type RenderHookResult } from '@testing-librar
 import type { ReactNode } from 'react'
 import { doc, setDoc, type Firestore } from 'firebase/firestore'
 import type { Snapshot } from '@/types'
-import { LS_ACTIVE_PROJECT } from '@/lib/constants'
 import { PROJECTS_COL } from '@/lib/firestore-helpers'
 import { ActiveProjectProvider, useActiveProject } from '@/contexts/active-project-context'
 import { ProjectListProvider, useProjectList } from '@/contexts/project-list-context'
@@ -65,8 +64,9 @@ async function pair(first: Snapshot[] = [day('01')], benDb = client): Promise<Pa
   await seedMembers(p.id, { [benUid]: 'editor' })
   ana.onProjectChange(p.id, () => {})
   await ana.loadProject(p.id)
-  storage.driver = driverOn(benUid, benDb(benUid))
-  localStorage.setItem(LS_ACTIVE_PROJECT, p.id)
+  const his = driverOn(benUid, benDb(benUid))
+  his.setActiveProjectId(p.id)
+  storage.driver = his
   const ben = renderHook(() => ({ list: useProjectList(), active: useActiveProject() }), { wrapper })
   await until(() => ben.result.current.active.snapshots.length === first.length)
   await wait(400)

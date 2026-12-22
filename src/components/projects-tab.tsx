@@ -45,9 +45,6 @@ interface ProjectsTabProps {
 /** The project dialog: New Project, or Edit for one project, by id. */
 type DialogState = { kind: 'new' } | { kind: 'edit'; projectId: string; name: string } | null;
 
-/** Forecaster's pending line while the first cloud load is out (DASH26 O21). */
-export const CLOUD_PENDING_TEXT = 'Loading your cloud projects — import will be available shortly.';
-
 /** O24's words for a refused local save, else the action's own. */
 function failureText(err: unknown, own: string): string {
   return isStorageFullError(err) ? STORAGE_FULL_MESSAGE : own;
@@ -356,8 +353,7 @@ export function ProjectsTab({ onOpenInCfd, onOpenSample }: ProjectsTabProps) {
     // v0.22.0 (FRAME26): the collection under the frame, in `main`. The page
     // scrolls, not this (until v0.22.0 it was its own scroll area). Block flow,
     // not a flex gap, so each row's own top margin is the gap: the frame's
-    // 16 px (`.sf-below`, `.sf-tiles`, `.sf-empty`) and the cloud pending
-    // line's 24 px.
+    // 16 px (`.sf-below`, `.sf-tiles`, `.sf-empty`).
     <div ref={rootRef}>
       {/* The frame's heading row: "Projects", the page's h1, and the toolbar,
           the same order as across the SPERT suite (v0.17.0). Every button is
@@ -428,7 +424,6 @@ export function ProjectsTab({ onOpenInCfd, onOpenSample }: ProjectsTabProps) {
               decisions={importFlowPhase.decisions}
               applying={importApplying}
               driverLoading={driverLoading}
-              existingCount={projects.length}
               onSetDecision={setImportDecision}
               onConfirm={onConfirmImport}
               onCancel={onCancelImport}
@@ -437,19 +432,14 @@ export function ProjectsTab({ onOpenInCfd, onOpenSample }: ProjectsTabProps) {
         )}
 
         {/* Project grid (v0.18.0: SPERT® Forecaster's tiles and grid). With no
-            projects (v0.19.0, DASH26 R11, O21): Forecaster's pending line while
-            the cloud list loads, else the welcome panel once it has loaded,
-            unless an import preview is open. The pending line sits 24 px below
-            the row above, as Forecaster's mt-6 sections. The Welcome panel and
+            projects (v0.19.0, DASH26 R11): the welcome panel, unless an import
+            preview is open. This tab shows only once a list has been read
+            (v0.27.0, app-shell.tsx). The Welcome panel and
             the all-archived line stand in for the tile grid, so they carry the
             frame's `data-sf="empty"` (contract §7) and sit 16 px below the row
             above, as the grid does (v0.23.0: `.sf-empty`, `.sf-below`). */}
         {projects.length === 0 ? (
-          driverLoading ? (
-            <p role="status" aria-live="polite" className="mt-6 text-sm text-[#666] dark:text-gray-400">
-              {CLOUD_PENDING_TEXT}
-            </p>
-          ) : importFlowPhase.phase !== 'preview' && (
+          importFlowPhase.phase !== 'preview' && (
             <ProjectsEmptyState onCreateNew={() => setDialog({ kind: 'new' })} onLoadSample={handlePanelLoadSample} />
           )
         ) : (

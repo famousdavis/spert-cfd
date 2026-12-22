@@ -33,10 +33,10 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
 vi.mock('@/contexts/auth-context', () => ({
-  useAuth: () => ({ user: null }),
+  useAuth: () => ({ user: null, status: 'signedOut', firebaseAvailable: true }),
 }));
 vi.mock('@/contexts/storage-context', () => ({
-  useStorage: () => ({ mode: 'local' }),
+  useStorage: () => ({ driver: { mode: 'local' } }),
 }));
 
 import { AppHeader } from '../app-header';
@@ -252,7 +252,7 @@ describe("the header's SPERT® CFD: a gradient in CFD's purple, readable in both
   });
 
   it('the brand is named "SPERT® CFD", with its space, and is a link, not a heading (jsdom)', () => {
-    render(<AppHeader onNavigateHome={vi.fn()} onOpenModal={vi.fn()} />);
+    render(<AppHeader onNavigateHome={vi.fn()} />);
     expect(screen.getByRole('link', { name: 'SPERT® CFD' })).toBeTruthy();
     expect(screen.queryByRole('heading')).toBeNull();
   });

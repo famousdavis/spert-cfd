@@ -20,7 +20,7 @@ import type { Project } from '@/types';
 
 const h = vi.hoisted(() => ({ driver: null as unknown }));
 vi.mock('@/contexts/storage-context', () => ({
-  useStorage: () => ({ driver: h.driver, mode: (h.driver as { mode: string }).mode }),
+  useStorage: () => ({ driver: h.driver }),
 }));
 vi.mock('@/contexts/active-project-context', () => ({ useActiveProject: () => ({ project: null }) }));
 vi.mock('../sharing-modal', () => ({ SharingModal: () => null }));

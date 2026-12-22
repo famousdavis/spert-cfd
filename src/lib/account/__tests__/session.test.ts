@@ -74,6 +74,30 @@ describe('signing in here', () => {
     expect(localStorage.getItem(HINT)).toBe('1');
   });
 
+  it('what the page began in one place and finishes in the other is dropped, in both', async () => {
+    const page = await loadPage();
+    const here = page.getSession().driver;
+    const mine = (await here.loadProject('b1'))!;
+    const before = localStorage.getItem('cfd-lab-project-b1');
+    accept();
+    world().popup = () => person('u1');
+    await page.signIn('google');
+    await settle();
+    await here.saveProject({ ...mine, name: 'Late' }, mine);
+    await here.createProject({ ...mine, id: 'late' });
+    const there = page.getSession().driver;
+    const theirs = (await there.loadProject('a1'))!;
+    await page.signOutByChoice();
+    await settle();
+    await there.saveProject({ ...theirs, name: 'Late too' }, theirs);
+    await there.createProject({ ...theirs, id: 'late' });
+    await settle();
+    expect(localStorage.getItem('cfd-lab-project-b1')).toBe(before);
+    expect(localStorage.getItem('cfd-lab')).not.toContain('late');
+    expect(world().projects().map((p) => p.name)).not.toContain('Late too');
+    expect(world().docs.has('spertcfd_projects/late')).toBe(false);
+  });
+
   it('a value being typed goes to this browser’s project first, and none of it to the account [T13]', async () => {
     const page = await loadPage();
     const driver = page.writeTarget();

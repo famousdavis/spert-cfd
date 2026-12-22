@@ -16,11 +16,10 @@ import { client, closeClients, newProject, sleep, uniqueId } from './helpers'
 
 let driver: StorageDriver
 vi.mock('@/contexts/storage-context', () => ({
-  useStorage: () => ({ driver, mode: 'cloud' }),
+  useStorage: () => ({ driver }),
 }))
 
 import { createFirestoreDriver } from '@/lib/firestore-driver'
-import { LS_ACTIVE_PROJECT } from '@/lib/constants'
 import { ProjectListProvider, useProjectList } from '@/contexts/project-list-context'
 import { ActiveProjectProvider, useActiveProject } from '@/contexts/active-project-context'
 
@@ -49,7 +48,7 @@ it('a rename saved on another device shows in the project open here', async () =
   driver = createFirestoreDriver(uid, client(uid))
   const p = newProject(uniqueId('p'), 'Before')
   await driver.createProject(p)
-  localStorage.setItem(LS_ACTIVE_PROJECT, p.id)
+  driver.setActiveProjectId(p.id)
 
   const { result, unmount } = renderHook(
     () => ({ list: useProjectList(), active: useActiveProject() }),

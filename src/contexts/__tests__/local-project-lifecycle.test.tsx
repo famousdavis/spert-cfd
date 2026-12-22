@@ -6,7 +6,7 @@
 // Which project is open after a delete or a reload, in local mode. The real
 // ProjectListProvider and ActiveProjectProvider over the real local driver
 // and jsdom's localStorage; only useStorage is replaced, to hand them that
-// driver (the real StorageProvider pulls in Firebase Auth).
+// driver (the real one is the session's, which pulls in Firebase Auth).
 //
 // Fixtures use the shape createProject builds. A project with an empty
 // workflow is dropped by validateProjectData on load; until v0.19.0 the
@@ -21,7 +21,7 @@ import type { Project } from '@/types';
 
 let driver: StorageDriver;
 vi.mock('@/contexts/storage-context', () => ({
-  useStorage: () => ({ driver, mode: 'local' }),
+  useStorage: () => ({ driver }),
 }));
 
 import { createLocalStorageDriver } from '@/lib/local-storage-driver';

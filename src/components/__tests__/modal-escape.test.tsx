@@ -8,13 +8,12 @@
 // closes on Escape through `useModalEscape`: the innermost window only, and
 // never the preview, whose own Escape listens on `document` in the bubble phase
 // (it is stood in for here by a component using the real `useEscapeKey`). The
-// Cloud Storage window is measured live too (evidence G1); the sharing window,
-// the consent window and the switch-to-local dialog need a cloud account or a
-// sign-in, so they are checked here.
+// sharing window needs a cloud account, so it is checked here; the account's
+// dialogs are checked in account/__tests__.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import { forwardRef, useImperativeHandle, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useEscapeKey, useModalEscape } from '@/lib/use-dismiss';
 
 const h = vi.hoisted(() => ({
@@ -24,33 +23,21 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('@/contexts/auth-context', () => ({
-  useAuth: () => ({ user: h.user, signOut: vi.fn(), signInWithGoogle: vi.fn(), signInWithMicrosoft: vi.fn(), signInError: null, clearSignInError: vi.fn() }),
+  useAuth: () => ({ user: h.user, status: 'signedOut', firebaseAvailable: true }),
 }));
 vi.mock('@/contexts/storage-context', () => ({
   useStorage: () => ({
-    mode: h.mode,
-    switchMode: vi.fn(),
-    isCloudAvailable: true,
     driver: { mode: h.mode, loadProject: async () => h.project, onProjectChange: () => () => {}, getPendingInvites: async () => [] },
   }),
 }));
 vi.mock('@/contexts/project-list-context', () => ({ useProjectList: () => ({ projects: [] }) }));
-vi.mock('../cloud-migration-flow', () => ({
-  CloudMigrationFlow: forwardRef(function CloudMigrationFlow(_props, ref) {
-    useImperativeHandle(ref, () => ({ requestCloudSwitch: () => {} }));
-    return null;
-  }),
-}));
 vi.mock('@/lib/firebase', () => ({ db: {} }));
 vi.mock('firebase/firestore', () => ({ doc: vi.fn(), setDoc: vi.fn() }));
 vi.mock('@/lib/callables', () => ({ callSendInvitationEmail: vi.fn(), callRevokeInvite: vi.fn(), callResendInvite: vi.fn() }));
 vi.mock('@/lib/use-member-profiles', () => ({ useMemberProfiles: () => ({}) }));
 vi.mock('@/components/pending-invites-list', () => ({ PendingInvitesList: () => null }));
 
-import { CloudStorageModal } from '../cloud-storage-modal';
 import { SharingModal } from '../sharing-modal';
-import { ConsentModal } from '../consent-modal';
-import { SwitchToLocalDialog } from '../switch-to-local-dialog';
 
 /** The waiting import preview's Escape, by its real mechanism. */
 function Preview({ onCancel }: { onCancel: () => void }) {
@@ -111,51 +98,6 @@ describe('useModalEscape: the innermost window only', () => {
 });
 
 describe('each window over a waiting import preview', () => {
-  it('the Cloud Storage window: Escape closes it and leaves the preview; closed, it leaves Escape to the preview', async () => {
-    const onClose = vi.fn();
-    const view = overPreview(<CloudStorageModal open onClose={onClose} />);
-    expect(screen.getByRole('dialog')).toBeTruthy();
-    await escape();
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(previewCancel).not.toHaveBeenCalled();
-    view.rerender(<><Preview onCancel={previewCancel} /><CloudStorageModal open={false} onClose={onClose} /></>);
-    await escape();
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(previewCancel).toHaveBeenCalledTimes(1);
-  });
-
-  it('the switch-to-local dialog over the Cloud Storage window: Escape closes the dialog only', async () => {
-    h.user = { uid: 'u1', displayName: 'Test User', email: 'test@example.com' };
-    h.mode = 'cloud';
-    const onClose = vi.fn();
-    overPreview(<CloudStorageModal open onClose={onClose} />);
-    fireEvent.click(screen.getByRole('radio', { name: /Local \(browser only\)/ }));
-    expect(screen.getByRole('button', { name: 'Discard' })).toBeTruthy();
-    await escape();
-    expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
-    expect(onClose).not.toHaveBeenCalled();
-    expect(previewCancel).not.toHaveBeenCalled();
-    await escape();
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(previewCancel).not.toHaveBeenCalled();
-  });
-
-  it('the switch-to-local dialog alone: Escape cancels it and leaves the preview', async () => {
-    const onCancel = vi.fn();
-    overPreview(<SwitchToLocalDialog projectCount={2} onKeepLocalCopy={async () => {}} onDiscard={vi.fn()} onCancel={onCancel} />);
-    await escape();
-    expect(onCancel).toHaveBeenCalledTimes(1);
-    expect(previewCancel).not.toHaveBeenCalled();
-  });
-
-  it('the consent window: Escape cancels it and leaves the preview', async () => {
-    const onCancel = vi.fn();
-    overPreview(<ConsentModal onAccept={vi.fn()} onCancel={onCancel} />);
-    await escape();
-    expect(onCancel).toHaveBeenCalledTimes(1);
-    expect(previewCancel).not.toHaveBeenCalled();
-  });
-
   it('the sharing window: Escape closes it and leaves the preview; its confirmation, opened over it, closes first', async () => {
     h.user = { uid: 'u1', displayName: 'Owner', email: 'o@example.com' };
     h.mode = 'cloud';

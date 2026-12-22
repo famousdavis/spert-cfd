@@ -61,18 +61,6 @@ export function listNames(names: readonly string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
-/**
- * Outcome 1's hint in local storage mode (WI-3 ruling R13, its CFD wording in
- * WI3-RULINGS-cfd): a claimed project lives in the cloud, so a local list does
- * not show it. DASH26 R26 keeps an invitee who has local projects in local mode
- * by design. "Cloud Storage" and "Storage" are CFD's own labels: the Settings
- * tab's Storage section, whose option and the account chip's window are both
- * called Cloud Storage.
- */
-export function claimedLocalHint(count: number): string {
-  return `Switch to Cloud Storage in Settings → Storage to view ${count > 1 ? 'them' : 'it'}.`;
-}
-
 /** Outcome 2: rows were claimed, none of them for this app. `apps` are display names, de-duplicated in claim order. */
 export function claimedElsewhereMessage(apps: readonly string[]): string {
   const where = listNames(apps);

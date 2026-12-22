@@ -34,7 +34,7 @@ const mockDriver = {
   onProjectChange: vi.fn(() => () => {}),
 };
 vi.mock('@/contexts/storage-context', () => ({
-  useStorage: () => ({ driver: mockDriver, mode: 'cloud' }),
+  useStorage: () => ({ driver: mockDriver }),
 }));
 
 import { ActiveProjectProvider, useActiveProject } from '../active-project-context';

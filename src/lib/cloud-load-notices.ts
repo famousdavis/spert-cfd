@@ -5,13 +5,12 @@
 /**
  * The projects in which a cloud-load check set something aside (v0.16.4).
  *
- * Module-level, like the reset registry it joins: the Firestore driver
- * reports into it, `CloudLoadNoticeBanner` reads it, and a sign-out clears it
- * (through `runDataReset`), so a notice never outlives the account it was for.
+ * Module-level: the Firestore driver reports into it, `CloudLoadNoticeBanner`
+ * reads it, and every ending of a session clears it (`lib/account/session.ts`),
+ * so a notice never outlives the account it was for.
  */
 
 import type { CloudSetAsideRule } from './cloud-load-guards';
-import { registerDataReset } from './app-data-reset-registry';
 
 const EMPTY: readonly string[] = [];
 
@@ -55,11 +54,9 @@ export function dismissCloudSetAsideNotices(): void {
   emit();
 }
 
-/** Forget every notice, dismissed ones included. Runs at sign-out. */
+/** Forget every notice, dismissed ones included. Runs at every ending. */
 export function clearCloudSetAsideNotices(): void {
   dismissed.clear();
   shown = EMPTY;
   emit();
 }
-
-registerDataReset(clearCloudSetAsideNotices);

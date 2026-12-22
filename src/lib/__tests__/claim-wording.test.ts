@@ -12,7 +12,6 @@ import {
   APP_NAMES_BY_APP_ID,
   appDisplayName,
   listNames,
-  claimedLocalHint,
   claimedElsewhereMessage,
   claimNoneMessage,
   claimErrorMessage,
@@ -61,11 +60,6 @@ describe('the sentences', () => {
 
   it('the waiting state', () => {
     expect(CLAIMING_MESSAGE).toBe('Verifying invitation…');
-  });
-
-  it('outcome 1\'s local-mode hint, in CFD\'s labels (R13)', () => {
-    expect(claimedLocalHint(1)).toBe('Switch to Cloud Storage in Settings → Storage to view it.');
-    expect(claimedLocalHint(2)).toBe('Switch to Cloud Storage in Settings → Storage to view them.');
   });
 
   it('outcome 2: one app, and several', () => {

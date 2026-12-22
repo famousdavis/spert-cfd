@@ -6,8 +6,8 @@
 // v0.25.3 (WI-3): the landing hook's six states. The claim fires BEFORE setUser, so its answer can arrive while the
 // hook is still 'pre_auth': both answers are gated on the invite key, never the state (R1), and sign-in moves only
 // 'pre_auth'. The 30 s timer runs from 'claiming' only (R17): 'pre_auth' keeps its key however long sign-in takes.
-// Sign-out during 'claiming' returns to 'idle' and consumes the key (R2). A keyed mount with a user already signed in
-// stays 'idle' (R18). The hook with useAuth, useStorage and the App Router mocked, as in the cloud test beside it.
+// An ending during 'claiming' returns to 'idle' and leaves the key: the session clears it, at a choice (v0.27.0). A keyed mount with a user already signed in
+// stays 'idle' (R18). The hook with useAuth and the App Router mocked.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
@@ -15,9 +15,8 @@ import { renderHook, act } from '@testing-library/react';
 const h = vi.hoisted(() => {
   const state = {
     user: null as null | { uid: string },
+    restoring: false,
     params: new URLSearchParams(),
-    // Stable, as StorageProvider's useCallback is: the hook's effects depend on it.
-    switchMode: () => {},
     router: { replace: () => { state.params = new URLSearchParams(); } },
   };
   return state;
@@ -27,8 +26,7 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/',
   useSearchParams: () => h.params,
 }));
-vi.mock('@/contexts/auth-context', () => ({ useAuth: () => ({ user: h.user }) }));
-vi.mock('@/contexts/storage-context', () => ({ useStorage: () => ({ switchMode: h.switchMode, isCloudAvailable: true }) }));
+vi.mock('@/contexts/auth-context', () => ({ useAuth: () => ({ user: h.user, status: h.restoring ? 'restoring' : h.user ? 'signedIn' : 'signedOut' }) }));
 
 import { useInvitationLanding } from '../use-invitation-landing';
 import { SESSION_KEY } from '@/lib/invite-capture';
@@ -40,7 +38,7 @@ const key = () => sessionStorage.getItem(SESSION_KEY);
 function openLink() {
   window.history.replaceState(null, '', '/?invite=tok-1');
   h.params = new URLSearchParams('invite=tok-1');
-  const view = renderHook(() => useInvitationLanding({ localProjectCount: 1 }));
+  const view = renderHook(() => useInvitationLanding());
   window.history.replaceState(null, '', '/');
   return view;
 }
@@ -67,6 +65,7 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   h.user = null;
+  h.restoring = false;
   h.params = new URLSearchParams();
 });
 afterEach(() => {
@@ -163,21 +162,39 @@ describe('the ordering trap: the answer can arrive before the user is set', () =
   });
 });
 
-describe('sign-out during claiming (R2)', () => {
-  it('returns to idle and consumes the key, so the next person in the tab is not told "couldn\'t confirm"', () => {
+describe('the session ends during claiming (v0.27.0)', () => {
+  it('signed out by choice: the session cleared the key first, so idle, and the next person is told nothing', () => {
+    const view = openLink();
+    signIn(view);
+    sessionStorage.removeItem(SESSION_KEY);
+    signOut(view);
+    expect(view.result.current.state).toEqual({ kind: 'idle' });
+    wait(31_000);
+    expect(view.result.current.state).toEqual({ kind: 'idle' });
+  });
+
+  it('any other ending: the key stays, and so the invitation comes back', () => {
     const view = openLink();
     signIn(view);
     signOut(view);
+    expect(key()).toBe('tok-1');
+    expect(view.result.current.state).toEqual({ kind: 'pre_auth', tokenId: 'tok-1' });
+  });
+});
+
+describe('while a session is being restored (v0.27.0)', () => {
+  it('nothing shows: whether anybody is signed in is not known; then the invitation does', () => {
+    h.restoring = true;
+    const view = openLink();
     expect(view.result.current.state).toEqual({ kind: 'idle' });
-    expect(key()).toBeNull();
-    wait(31_000);
-    expect(view.result.current.state).toEqual({ kind: 'idle' });
+    act(() => { h.restoring = false; view.rerender(); });
+    expect(view.result.current.state).toEqual({ kind: 'pre_auth', tokenId: 'tok-1' });
   });
 });
 
 describe('without the invite key (R1)', () => {
   it('a sign-in with no link: neither answer shows anything', () => {
-    const view = renderHook(() => useInvitationLanding({ localProjectCount: 0 }));
+    const view = renderHook(() => useInvitationLanding());
     signIn(view);
     settle({ outcome: 'none', email: 'a@b.c' });
     rows([{ appId: 'spertcfd', modelId: 'p1', modelName: 'Team board' }]);

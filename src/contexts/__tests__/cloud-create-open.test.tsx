@@ -107,7 +107,7 @@ vi.mock('firebase/firestore', () => ({
 
 let driver: StorageDriver;
 vi.mock('@/contexts/storage-context', () => ({
-  useStorage: () => ({ driver, mode: 'cloud' }),
+  useStorage: () => ({ driver }),
 }));
 
 // ── Import after mocks ─────────────────────────────────────────────────────────
@@ -174,8 +174,8 @@ beforeEach(() => {
   rejectOrderAppend = false;
   pendingCreates = [];
   saves = [];
-  localStorage.setItem('spertcfd-active-project', 'A');
   driver = createFirestoreDriver(UID, {} as Parameters<typeof createFirestoreDriver>[1]);
+  driver.setActiveProjectId('A'); // the account's open project is this page's only (v0.27.0)
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 

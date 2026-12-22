@@ -38,7 +38,7 @@ const driver = {
 vi.mock('@/contexts/project-list-context', () => ({
   useProjectList: () => ({ activeProjectId: 'p1', projectUpdateKey: 0, projects: [], importedActiveProject: null }),
 }));
-vi.mock('@/contexts/storage-context', () => ({ useStorage: () => ({ driver, mode: 'local' }) }));
+vi.mock('@/contexts/storage-context', () => ({ useStorage: () => ({ driver }) }));
 
 import { ActiveProjectProvider, useActiveProject } from '../active-project-context';
 

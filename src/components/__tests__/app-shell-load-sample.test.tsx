@@ -20,11 +20,10 @@ const { passThrough } = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({ usePathname: () => '/', useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/contexts/auth-context', () => ({
   AuthProvider: passThrough,
-  useAuth: () => ({ user: null, signOut: vi.fn(), signInWithGoogle: vi.fn(), signInWithMicrosoft: vi.fn(), signInError: null, clearSignInError: vi.fn() }),
+  useAuth: () => ({ user: null, status: 'signedOut', firebaseAvailable: true }),
 }));
 vi.mock('@/contexts/storage-context', () => ({
-  StorageProvider: passThrough,
-  useStorage: () => ({ mode: 'local', switchMode: vi.fn(), isCloudAvailable: false, driver: { mode: 'local', loadProject: async () => null } }),
+  useStorage: () => ({ driver: { mode: 'local', loadProject: async () => null } }),
 }));
 vi.mock('@/contexts/project-list-context', () => ({
   ProjectListProvider: passThrough,
@@ -32,7 +31,6 @@ vi.mock('@/contexts/project-list-context', () => ({
 }));
 vi.mock('@/contexts/active-project-context', () => ({ ActiveProjectProvider: passThrough, useActiveProject: () => ({ project: null }) }));
 vi.mock('../invitation-banner', () => ({ InvitationBanner: () => null }));
-vi.mock('../cloud-storage-modal', () => ({ CloudStorageModal: () => null }));
 // The Projects tab: its Load Sample resolves, then hands the saved sample to the shell.
 vi.mock('../projects-tab', () => ({
   ProjectsTab: ({ onOpenSample }: { onOpenSample: (s: { id: string; name: string }) => void }) => (

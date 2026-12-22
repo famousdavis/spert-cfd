@@ -24,13 +24,12 @@ import { client, closeClients, newProject, sleep, uniqueId } from './helpers'
 
 let driver: StorageDriver
 vi.mock('@/contexts/storage-context', () => ({
-  useStorage: () => ({ driver, mode: 'cloud' }),
+  useStorage: () => ({ driver }),
 }))
 
 import { createFirestoreDriver } from '@/lib/firestore-driver'
-import { LS_ACTIVE_PROJECT } from '@/lib/constants'
+import { createLocalStorageDriver } from '@/lib/local-storage-driver'
 import { mergeSnapshots } from '@/lib/dates'
-import { runDataReset } from '@/lib/app-data-reset-registry'
 import { detectImportConflicts, type ImportMergeOutcome } from '@/lib/import-utils'
 import { ProjectListProvider, useProjectList } from '@/contexts/project-list-context'
 import { ActiveProjectProvider, useActiveProject } from '@/contexts/active-project-context'
@@ -147,7 +146,7 @@ it.each(EDITS)('an import replacing the open project is shown, and kept when the
   driver = createFirestoreDriver(uid, client(uid))
   const p = opened(uniqueId('p'))
   await driver.createProject(p)
-  localStorage.setItem(LS_ACTIVE_PROJECT, p.id)
+  driver.setActiveProjectId(p.id)
 
   const { result, unmount } = renderHook(
     () => ({ list: useProjectList(), active: useActiveProject() }),
@@ -184,9 +183,9 @@ it('importing the same file again, after an edit, is shown and kept too', async 
   driver = createFirestoreDriver(uid, client(uid))
   const p = opened(uniqueId('p'))
   await driver.createProject(p)
-  localStorage.setItem(LS_ACTIVE_PROJECT, p.id)
+  driver.setActiveProjectId(p.id)
 
-  const { result, unmount } = renderHook(
+  const { result, rerender, unmount } = renderHook(
     () => ({ list: useProjectList(), active: useActiveProject() }),
     { wrapper },
   )
@@ -211,7 +210,8 @@ it('importing the same file again, after an edit, is shown and kept too', async 
 
   // Signing out forgets the import along with the rest of the prior session.
   expect(result.current.list.importedActiveProject?.id).toBe(p.id) // control
-  act(() => runDataReset())
+  driver = createLocalStorageDriver()
+  rerender()
   expect(result.current.list.importedActiveProject).toBeNull()
   unmount()
 })
@@ -223,7 +223,7 @@ it('an import replacing another project leaves the open one as it was', async ()
   const other = { ...opened(uniqueId('q')), name: 'Other' }
   await driver.createProject(open)
   await driver.createProject(other)
-  localStorage.setItem(LS_ACTIVE_PROJECT, open.id)
+  driver.setActiveProjectId(open.id)
 
   const { result, unmount } = renderHook(
     () => ({ list: useProjectList(), active: useActiveProject() }),

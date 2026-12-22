@@ -23,7 +23,7 @@ import type { PrefsRead } from '@/lib/project-prefs';
 
 let driver: StorageDriver;
 vi.mock('@/contexts/storage-context', () => ({
-  useStorage: () => ({ driver, mode: driver.mode }),
+  useStorage: () => ({ driver }),
 }));
 
 import { ProjectListProvider, useProjectList } from '../project-list-context';

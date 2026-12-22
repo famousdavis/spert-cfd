@@ -15,7 +15,10 @@
  *  - `terminate()`: a read in flight rejects `aborted`; a later call throws
  *    `failed-precondition`; a write never answered stays unanswered; and while
  *    a transaction's commit is out, `terminate()` itself does not settle;
- *  - writes of one page land in order.
+ *  - writes of one page land in order;
+ *  - a listener is told the server's state once, when it is online, and again when that state changes (`tell()`);
+ *    refused, it is told so and hears no more; ended with its instance. It says nothing from the cache, which is what
+ *    the driver leaves out.
  *
  * Its state outlives `vi.resetModules()`, which is how a test loads the page again.
  */
@@ -32,6 +35,8 @@ interface Ref { db: Instance; path: string }
 interface Write { db: Instance; path: string; land(): void; resolve(): void; reject(err: unknown): void }
 type Step<T> = (lock: { name: string } | null) => T | Promise<T>;
 type AuthListener = (user: User | null) => void;
+/** `now` is what the server would tell it, or throws the refusal; `heard` is what it was told last. */
+interface Listener { db: Instance; what: string; now(): unknown; heard?: string; next(snap: unknown): void; refused?(err: unknown): void }
 
 function newInstance(app: object = {}): Instance {
   return { app, dead: false, gone: false, out: new Set(), reads: new Set() };
@@ -44,7 +49,7 @@ class World {
   online = true;
   /** A write (`set users/u1`) or a read (`get users/u1`) this returns a code for fails with it. */
   fails: (what: string) => string | undefined = () => undefined;
-  /** A write or read this returns true for waits for `release()`. */
+  /** A write or read this returns true for waits for `release()`, and so does what a listener of it would hear. */
   holds: (what: string) => boolean = () => false;
   waiting: Array<{ what: string; go(): void }> = [];
   writes: Write[] = [];
@@ -54,6 +59,7 @@ class World {
   unconfirmed = new Set<string>();
   currentUser: User | null = null;
   authListeners = new Set<AuthListener>();
+  listeners = new Set<Listener>();
   /** Auth knows who is signed in. */
   authReady: Promise<void> = Promise.resolve();
   /** The instance `lib/firebase.ts` makes at a page load. */
@@ -67,11 +73,33 @@ class World {
   release(): void {
     this.holds = () => false;
     for (const { go } of this.waiting.splice(0)) go();
+    this.tell();
   }
-  /** Back online: the waiting writes land, in order. */
+  /** Back online: the waiting writes land, in order, and the listeners hear what they missed. */
   connect(): void {
     this.online = true;
     this.pump();
+    this.tell();
+  }
+  /** The listeners hear what changed. A test calls it after changing `docs` itself, as another person would. */
+  tell(): void {
+    if (!this.online) return;
+    for (const l of [...this.listeners]) {
+      if (l.db.dead || l.db.gone) { this.listeners.delete(l); continue; }
+      if (this.holds(l.what)) continue;
+      let snap: unknown;
+      try {
+        snap = l.now();
+      } catch (err) {
+        this.listeners.delete(l);
+        l.refused?.(err);
+        continue;
+      }
+      const heard = JSON.stringify(snap, (_k, v) => (typeof v === 'function' ? undefined : v));
+      if (heard === l.heard) continue;
+      l.heard = heard;
+      l.next(snap);
+    }
   }
   pump(): void {
     while (this.online && this.writes.length) {
@@ -89,6 +117,7 @@ class World {
         this.log.push(what);
         if (this.landed(next.path)) next.db.gone = true;
         else next.resolve();
+        this.tell();
       }
     }
   }
@@ -101,6 +130,7 @@ class World {
   closePage(): void {
     this.db.gone = true;
     this.authListeners.clear();
+    this.listeners.clear();
     this.writes = [];
     this.waiting = [];
     this.locks.clear();
@@ -188,16 +218,31 @@ function serverRead<T>(db: Instance, what: string, answer: () => T): Promise<T> 
 }
 
 function readDoc({ db, path }: Ref) {
-  return serverRead(db, `get ${path}`, () => {
-    if (path.startsWith('spertcfd_projects/') && !world().docs.get(path)?.members?.[world().uid]) throw coded('permission-denied');
-    return snapOf(path);
-  });
+  return serverRead(db, `get ${path}`, () => allowed(path));
+}
+function allowed(path: string) {
+  if (path.startsWith('spertcfd_projects/') && !world().docs.get(path)?.members?.[world().uid]) throw coded('permission-denied');
+  return snapOf(path);
 }
 
-const readList = ({ db }: { db: Instance }) => serverRead(db, 'list', () => {
+const readList = ({ db }: { db: Instance }) => serverRead(db, 'list', listNow);
+function listNow() {
   const docs = world().projects().filter((p) => p.members?.[world().uid]).map((p) => snapOf(`spertcfd_projects/${p.id}`));
   return { docs, forEach: (f: (d: (typeof docs)[number]) => void) => docs.forEach(f), metadata: { hasPendingWrites: false, fromCache: false } };
-});
+}
+
+/** `onSnapshot(ref or query, [options], next, [error])`. */
+function onSnapshot({ db, path }: Ref, ...rest: unknown[]): () => void {
+  alive(db);
+  const [next, refused] = (typeof rest[0] === 'function' ? rest : rest.slice(1)) as [Listener['next'], Listener['refused']];
+  // A query keeps its collection's path, which has no id in it.
+  const now = path.includes('/') ? () => { const snap = allowed(path); return { ...snap, stored: snap.data() }; }
+    : () => { const list = listNow(); return { ...list, stored: list.docs.map((d) => [d.id, d.data(), d.metadata]) }; };
+  const listener: Listener = { db, what: path.includes('/') ? `get ${path}` : 'list', now, next, refused };
+  world().listeners.add(listener);
+  queueMicrotask(() => world().tell());
+  return () => { world().listeners.delete(listener); };
+}
 
 function write({ db, path }: Ref, land: () => void, commit = false): Promise<void> {
   alive(db);
@@ -261,7 +306,7 @@ const theFirestore = {
   arrayUnion: (...union: unknown[]) => ({ union }),
   arrayRemove: () => { throw new Error('not in this fake'); },
   serverTimestamp: () => 'server time',
-  onSnapshot: () => () => {},
+  onSnapshot,
   runTransaction,
 };
 

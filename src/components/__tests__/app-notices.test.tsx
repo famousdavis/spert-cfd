@@ -12,10 +12,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 
-const storage = vi.hoisted(() => ({ value: { driver: { mode: 'local' as 'local' | 'cloud' } } }));
-vi.mock('@/contexts/storage-context', () => ({
-  useStorage: () => storage.value,
-}));
+const auth = vi.hoisted(() => ({ status: 'signedOut' as 'restoring' | 'signedOut' | 'signedIn' }));
+vi.mock('@/contexts/auth-context', () => ({ useAuth: () => ({ user: null, status: auth.status, firebaseAvailable: true }) }));
 
 import { FirstRunBanner } from '../first-run-banner';
 import { LocalStorageWarningBanner } from '../local-storage-warning-banner';
@@ -28,7 +26,7 @@ const SWITCH = 'Warn me on startup when using local storage';
 
 beforeEach(() => {
   localStorage.clear();
-  storage.value = { driver: { mode: 'local' } };
+  auth.status = 'signedOut';
 });
 
 describe('the terms notice', () => {
@@ -67,8 +65,8 @@ describe('the local-storage caution', () => {
     expect(screen.getByText(CAUTION)).toBeTruthy();
   });
 
-  it('does not show while storage is in the cloud', () => {
-    storage.value = { driver: { mode: 'cloud' } };
+  it.each(['signedIn', 'restoring'] as const)('does not show while the session is %s', (status) => {
+    auth.status = status;
     render(<LocalStorageWarningBanner />);
     expect(screen.queryByText(CAUTION)).toBeNull();
   });

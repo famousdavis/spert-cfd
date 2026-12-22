@@ -21,7 +21,7 @@ export async function loadPage({ beside = false } = {}) {
   else world().closePage();
   vi.resetModules();
   const session = await import('../session');
-  const { getSession, subscribeSession, writeTarget, patchSession } = await import('../store');
+  const { getSession, subscribeSession, patchSession } = await import('../store');
   const offer = await import('../offer');
   const { registerPage } = await import('../page');
 
@@ -58,7 +58,7 @@ export async function loadPage({ beside = false } = {}) {
   const stop = session.startSession();
   await settle();
   return {
-    ...session, ...offer, getSession, patchSession, writeTarget, seen, stop, read,
+    ...session, ...offer, getSession, patchSession, writeTarget: () => getSession().driver, seen, stop, read,
     names: () => seen.list.map((p) => p.name),
     importUntil: (done: Promise<void>) => { importing = done; },
   };

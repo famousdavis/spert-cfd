@@ -7,9 +7,7 @@
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/auth-context';
-import { useStorage } from '@/contexts/storage-context';
 import { INVITATIONS_ENABLED } from '@/lib/feature-flags';
-import { LS_INVITE_CLOUD_PENDING } from '@/lib/constants';
 import {
   captureInviteTokenFromUrl,
   SESSION_KEY,
@@ -18,27 +16,6 @@ import {
 import { INVITE_CLAIM_SETTLED_EVENT } from '@/lib/invite-claim-event';
 import type { ClaimedInvitation, InviteClaimSettledDetail } from '@/lib/firebase';
 import { THIS_APP_ID, UNTITLED, appDisplayName } from '@/lib/claim-wording';
-
-/** Records that an invite link asked for Cloud (v0.19.0, DASH26 R26). */
-function requestCloudAtSignIn(): void {
-  try {
-    localStorage.setItem(LS_INVITE_CLOUD_PENDING, 'true');
-  } catch {
-    // localStorage unavailable or full: the link then changes nothing, as
-    // for a person with local projects.
-  }
-}
-
-/** Reads and clears an invite link's request for Cloud; true if there was one. */
-function takeCloudRequest(): boolean {
-  try {
-    if (localStorage.getItem(LS_INVITE_CLOUD_PENDING) === null) return false;
-    localStorage.removeItem(LS_INVITE_CLOUD_PENDING);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 // The last resort after sign-in (Lesson 7): with no answer from the claim
 // within this window, the banner says so. 30 seconds matches the suite. Since
@@ -86,7 +63,7 @@ export function fileClaimedRows(
 
 /**
  * The sign-in edges: 'pre_auth' → 'claiming' when a user is signed in;
- * 'claiming' → 'idle' when the user signs out (ruling R2). Anything else stays,
+ * 'claiming' → 'idle' when the session ends. Anything else stays,
  * so a settlement that arrived while still 'pre_auth' is never overwritten.
  */
 export function authEdge(
@@ -146,14 +123,13 @@ export function handleClaimSettled(
  *
  *  1. On mount, if the URL carries ?invite=, persist the token to
  *     sessionStorage (so it survives the OAuth popup round-trip and
- *     the consent-modal dance), strip the param via the App Router so
- *     reloads don't replay the banner, record a request for Cloud at the
- *     next sign-in (only when no local projects exist — see below), and
+ *     the Terms dialog), strip the param via the App Router so
+ *     reloads don't replay the banner, and
  *     surface a 'pre_auth' state so the shell can render a banner with
  *     sign-in CTAs.
- *  2. Once the user signs in, 'pre_auth' becomes 'claiming'. AuthContext
+ *  2. Once the user signs in, 'pre_auth' becomes 'claiming'. The session
  *     has fired the claim (lib/claim-pending-invitations.ts), BEFORE
- *     setUser, and its answer arrives as one of two window events, possibly
+ *     the page shows the user, and its answer arrives as one of two window events, possibly
  *     while this hook is still 'pre_auth':
  *       `spert:models-changed`       → 'claimed' (rows for this app) or
  *                                      'claimed_elsewhere' (rows, none here)
@@ -163,7 +139,8 @@ export function handleClaimSettled(
  *     detail (the timeout wording).
  *  3. If the user dismisses the banner, the hook returns 'idle' until
  *     the next claim event. Sign-out during 'claiming' also returns to
- *     'idle', consuming the key (ruling R2).
+ *     'idle'. Since v0.27.0 it does not use the key up: the session clears it
+ *     at a sign-out by choice and at a change of person, and at no other ending.
  *
  * Six states since v0.25.3 (WI-3): idle, pre_auth, claiming, claimed,
  * claimed_elsewhere, failed. Until then there were three, and every failed
@@ -172,42 +149,40 @@ export function handleClaimSettled(
  * Behind INVITATIONS_ENABLED — short-circuits to 'idle' when the
  * flag is off, so production is unchanged.
  *
- * Storage-mode auto-flip is gated on `localProjectCount === 0` (Lessons
- * 7, 28, 53), twice. A user with local projects who clicks an invite link
- * MUST be given a chance to migrate before the cloud-mode preference
- * flips, otherwise their next sign-in renders an apparently-empty
- * project list and the local data appears lost. v0.19.0 (DASH26 R26):
- * the link no longer flips the preference; it records a request, and the
- * flip happens at sign-in only if the local list is STILL empty then.
- * Until v0.18.0 the flip happened at the link, and a first-time invitee
- * who worked locally before signing in went straight to Cloud at sign-in
- * with no upload prompt; their local projects vanished from view. (That
- * life was unreachable while an empty local list re-seeded a sample; R20
- * removed the re-seed.) Project count is passed in by the consumer rather
- * than read inside the hook so the hook stays decoupled from project-list
- * context.
+ * v0.27.0: the link changes nothing else. Signed in, the page shows the account,
+ * so an accepted project is in the list by itself.
  *
  * App Router note: usePathname() / useSearchParams() require the
  * consuming component tree to be wrapped in <Suspense> at build
  * time, otherwise `next build` fails. AppShell mounts the Suspense
  * boundary around the InvitationBannerHost.
  */
-export function useInvitationLanding({
-  localProjectCount,
-}: {
-  localProjectCount: number;
-}): {
+export function useInvitationLanding(): {
   state: InvitationLandingState;
   dismiss: () => void;
 } {
-  const { user } = useAuth();
-  const { switchMode, isCloudAvailable } = useStorage();
+  const { user, status } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [state, setState] = useState<InvitationLandingState>({ kind: 'idle' });
 
-  // 1) Detect ?invite= on first mount (and on URL changes), regardless
+  // 1) The sign-in edges (authEdge): 'pre_auth' → 'claiming' once the user is
+  //    set; 'claiming' → 'idle' if the session ends. ⚠️ Before the effect below, which then shows the invitation
+  //    again when the session kept its key. Until v0.25.3 the first edge went to 'idle', so
+  //    every claim that did not succeed made the banner vanish at sign-in.
+  //    Only 'pre_auth' moves, so a 'failed' that arrived first stays.
+  useEffect(() => {
+    if (!INVITATIONS_ENABLED) return;
+    const edge = authEdge(state, user !== null);
+    if (edge === null) return;
+    // Synchronizing with an external system (auth state); the edge is null
+    // again once the new state is in, so this settles in one extra render.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setState(edge);
+  }, [user, state]);
+
+  // 2) Detect ?invite= on first mount (and on URL changes), regardless
   //    of auth state. captureInviteTokenFromUrl handles the
   //    sessionStorage write + idempotent reload behavior; the URL strip
   //    stays here because router.replace requires the App Router context.
@@ -228,27 +203,15 @@ export function useInvitationLanding({
       router.replace(qs ? `${pathname}?${qs}` : (pathname ?? '/'), {
         scroll: false,
       });
-      // Ask for Cloud at sign-in, so that whatever path the user takes to
-      // sign in (banner CTA or header AuthChip), they end up in cloud mode
-      // and can see the freshly-claimed shared project. Only when the user
-      // has no local projects — otherwise the post-sign-in cloud view
-      // replaces a populated local list and the data appears to vanish
-      // (Lessons 7, 28). Checked again at sign-in (effect 5). The
-      // migration prompt path stays available either way: the user can
-      // flip modes manually after sign-in.
-      if (isCloudAvailable && localProjectCount === 0) requestCloudAtSignIn();
     }
 
-    // R18 (WI-3, documented, not fixed): a token found with a user ALREADY
-    // signed in stays 'idle'. That happens in stored Cloud mode, where the
-    // banner mounts only after auth, the cloud driver and the first list read,
-    // so the claim (fired before setUser) may already have answered with no
-    // one listening. Going to 'claiming' here would then time out to a false
-    // "couldn't confirm". Since SH-1 an existing account is added to the
-    // project directly when invited, so it essentially never holds a pending
-    // invitation: there is nothing to show, and the project is already listed.
-    // A late answer still files, because the listeners gate on the key.
-    if (token && !user) {
+    // R18 (WI-3): a token found with a user ALREADY signed in stays 'idle'.
+    // Since SH-1 an existing account is added to the project directly when
+    // invited, so it essentially never holds a pending invitation: there is
+    // nothing to show, and the project is already listed. A late answer still
+    // files, because the listeners gate on the key. While a session is being
+    // restored nothing is known yet (v0.27.0).
+    if (token && status === 'signedOut') {
       // Synchronizing React state with an external system
       // (sessionStorage + URL param), exactly the use case the React
       // 19 docs describe as legitimate for setState-in-effect. The
@@ -257,10 +220,10 @@ export function useInvitationLanding({
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setState({ kind: 'pre_auth', tokenId: token });
     }
-  }, [user, switchMode, isCloudAvailable, router, pathname, searchParams, localProjectCount]);
+  }, [status, router, pathname, searchParams]);
 
-  // 2) Listen for the claim's answer, dispatched by the claim module that
-  //    AuthContext calls. Delegates to the pure handlers above so the
+  // 3) Listen for the claim's answer, dispatched by the claim module that
+  //    the session calls. Delegates to the pure handlers above so the
   //    SESSION_KEY gate is unit-testable. Handlers capture only the stable
   //    setter.
   useEffect(() => {
@@ -276,23 +239,6 @@ export function useInvitationLanding({
       window.removeEventListener(INVITE_CLAIM_SETTLED_EVENT, onSettled);
     };
   }, []);
-
-  // 3) The sign-in edges (authEdge): 'pre_auth' → 'claiming' once the user is
-  //    set; 'claiming' → 'idle' if they sign out, consuming the key (R2; a
-  //    user-initiated sign-out has already removed it, B-12, but a sign-out
-  //    from outside has not). Until v0.25.3 the first edge went to 'idle', so
-  //    every claim that did not succeed made the banner vanish at sign-in.
-  //    Only 'pre_auth' moves, so a 'failed' that arrived first stays.
-  useEffect(() => {
-    if (!INVITATIONS_ENABLED) return;
-    const edge = authEdge(state, user !== null);
-    if (edge === null) return;
-    if (edge.kind === 'idle') consume(sessionStorage);
-    // Synchronizing with an external system (auth state); the edge is null
-    // again once the new state is in, so this settles in one extra render.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setState(edge);
-  }, [user, state]);
 
   // 4) The 30-second last resort, from 'claiming' ONLY (ruling R17). Fires only
   //    when no answer came (Functions unavailable, a call that never
@@ -314,18 +260,6 @@ export function useInvitationLanding({
     }, GRACE_MS);
     return () => clearTimeout(timer);
   }, [state.kind]);
-
-  // 5) At sign-in (v0.19.0, DASH26 R26): take a link's request for Cloud
-  //    only if the local list is still empty; otherwise nothing changes and
-  //    the usual path (Cloud Storage → upload prompt) stays. The request is
-  //    used once either way. The list here is still the local one: the
-  //    preference stayed local, so no cloud driver has loaded.
-  useEffect(() => {
-    if (!INVITATIONS_ENABLED) return;
-    if (!user) return;
-    if (!takeCloudRequest()) return;
-    if (isCloudAvailable && localProjectCount === 0) switchMode('cloud');
-  }, [user, isCloudAvailable, localProjectCount, switchMode]);
 
   return {
     state,

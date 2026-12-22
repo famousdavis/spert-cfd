@@ -22,7 +22,8 @@ import { MAX_NAME_LENGTH } from '@/lib/constants';
 import { createSampleProject } from '@/lib/sample-data';
 import { sampleProjectName } from '@/lib/sample-name';
 import { buildClone, cloneName } from '@/lib/clone-project';
-import { registerDataReset } from '@/lib/app-data-reset-registry';
+import { closedGate } from '@/lib/account/gate';
+import { accountListSettled } from '@/lib/account/session';
 import { moveAmongShown } from '@/lib/order-move';
 import { isProjectArchived, projectPrefOf } from '@/lib/project-prefs';
 import type {
@@ -45,15 +46,21 @@ const LIST_RETRY_MS = 15_000;
 interface ProjectListContextValue {
   projects: ProjectListItem[];
   activeProjectId: string | null;
+  /** The first read of this place's list has answered, or failed. False while a session is being restored. */
   isLoaded: boolean;
+  /** v0.27.0: the account's list has never been read, and could not be. It is tried again by itself. */
+  unreachable: boolean;
+  /** "Try again". */
+  retryList: () => void;
   /**
-   * True while loadProjectList() is in-flight for the current driver.
-   * Distinct from isLoaded: isLoaded is one-shot for the initial mount,
-   * driverLoading toggles on every driver swap (e.g. mid-session cloud-flip).
+   * True while the list is being read: at first, and again after a move.
    * Import call sites consult this to disable the file picker and the
-   * preview's Confirm button during the hydration window.
+   * preview's Confirm button.
    */
   driverLoading: boolean;
+  /** v0.27.0, for the move into the account: the list read again, and no import being written. */
+  reloadList: () => Promise<void>;
+  whenNotImporting: () => Promise<void>;
   /**
    * Bumped when the active project was replaced in local mode by an import.
    * ActiveProjectContext watches this to trigger a reload from storage.
@@ -188,21 +195,22 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
   const { driver } = useStorage();
   const [projects, setProjects] = useState<ProjectListItem[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
-  const [isLoaded, setIsLoaded] = useState(false);
-  // Cloud-mode mounts start gated; local-mode mounts need no gate (synchronous read).
-  // driver is non-null here — StorageProvider short-circuits until storageReady = driver !== null.
-  const [driverLoading, setDriverLoading] = useState(() => driver.mode === 'cloud');
-  // v0.19.0 (DASH26 O21): a swap to a cloud driver is loading from its first
-  // render. Set during render, not in the load effect below: that effect runs
-  // after the first render with the new driver, which showed an empty list as
-  // loaded for one frame, and with it the welcome panel (Opus-R1b-1 -11).
+  /** What the first read of this driver's list came to. */
+  const [settled, setSettled] = useState<'read' | 'unreachable' | null>(null);
+  const [rereading, setRereading] = useState(false);
+  const [projectUpdateKey, setProjectUpdateKey] = useState(0);
+  const [importedActiveProject, setImportedActiveProject] = useState<Project | null>(null);
+  // v0.27.0: a new driver is another place. Nothing of the one before is shown
+  // with it, not for one frame: reset during render (v0.19.0, DASH26 O21).
   const [driverSeen, setDriverSeen] = useState(driver);
   if (driverSeen !== driver) {
     setDriverSeen(driver);
-    if (driver.mode === 'cloud') setDriverLoading(true);
+    setProjects([]);
+    setActiveProjectId(null);
+    setSettled(null);
+    setRereading(false);
+    setImportedActiveProject(null);
   }
-  const [projectUpdateKey, setProjectUpdateKey] = useState(0);
-  const [importedActiveProject, setImportedActiveProject] = useState<Project | null>(null);
   // v0.19.0 (DASH26 PR #109 review -02, G2): the list as it is NOW, for a Clone
   // that names its copy after an await (the source's read). Kept in step after
   // each commit, and at once by addProject, so a second Clone inside the first
@@ -231,60 +239,78 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
     pendingMovesRef.current = [];
   }, [driver]);
 
-  // Load the project list when the driver changes. A cloud read that fails is
-  // made again every 15 seconds and when the browser comes back online, with no
-  // click (v0.27.0). Until then nothing stands for the account's list, and
-  // driverLoading stays true: an empty list with Import disabled, never a
-  // writable but stale workspace. Until v0.27.0 the list listener ended the
-  // wait, and it could do so with a list from the SDK's cache.
+  // Load the project list when the driver changes. An account's list that
+  // cannot be read at first is read again every 15 seconds, when the browser
+  // comes back online, and on "Try again" (v0.27.0). Until then the page says
+  // so: never an empty list in place of an account that did not answer. A read
+  // that fails later changes nothing on screen.
+  const readListRef = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {
+    if (driver === closedGate) return; // no place is known yet
     let cancelled = false;
-    let reading = false;
+    let reading: Promise<void> | null = null;
+    let wasRead = false;
     let again: ReturnType<typeof setTimeout> | undefined;
-    if (driver.mode === 'cloud') {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional cloud-load gating (C2/M3)
-      setDriverLoading(true);
-    }
-    const load = async () => {
-      if (reading) return;
-      reading = true;
+    const online = () => { void read(); };
+
+    /** A list from this browser, or from the server: never from the SDK's cache. */
+    function took(list: ProjectListItem[]): void {
       clearTimeout(again);
+      window.removeEventListener('online', online);
+      // v0.19.0 (DASH26 R20): an empty list stays empty, in both places; the
+      // Projects tab shows its welcome panel, and the sample loads only from
+      // Load Sample. An empty list opens nothing, even when the
+      // active-project key still names a project (Opus-R1b-2 -11).
+      setProjects(list);
+      if (!wasRead) setActiveProjectId(list.length === 0 ? null : driver.getActiveProjectId());
+      wasRead = true;
+      setSettled('read');
+    }
+
+    async function load(): Promise<void> {
+      clearTimeout(again);
+      if (wasRead) setRereading(true);
       try {
         const list = await driver.loadProjectList();
         if (cancelled) return;
-        window.removeEventListener('online', load);
-
-        // v0.19.0 (DASH26 R20): an empty list stays empty, in both modes; the
-        // Projects tab shows its welcome panel, and the sample loads only from
-        // Load Sample. Until v0.18.0 an empty local list re-seeded the sample,
-        // on a first visit and after the last project was deleted.
-        // An empty list opens nothing, even when the active-project key still
-        // names a project from an earlier session (Opus-R1b-2 -11).
-        setProjects(list);
-        setActiveProjectId(list.length === 0 ? null : driver.getActiveProjectId());
-        setIsLoaded(true);
-        setDriverLoading(false);
+        took(list);
+        accountListSettled(driver, true);
       } catch (err) {
         if (cancelled) return;
-        console.error(
-          'Failed to load project list:',
-          (err as { code?: string }).code ?? 'unknown',
-        );
-        setIsLoaded(true);
-        if (driver.mode === 'cloud') again = setTimeout(load, LIST_RETRY_MS);
-        else setDriverLoading(false);
+        console.error('Failed to load project list:', (err as { code?: string }).code ?? 'unknown');
+        if (!wasRead) {
+          setSettled(driver.mode === 'cloud' ? 'unreachable' : 'read');
+          if (driver.mode === 'cloud') again = setTimeout(online, LIST_RETRY_MS);
+        }
+        accountListSettled(driver, false);
       } finally {
-        reading = false;
+        if (!cancelled) setRereading(false);
       }
-    };
-    if (driver.mode === 'cloud') window.addEventListener('online', load);
-    void load();
+    }
+    /** One read at a time: a second call waits for it, and shares it. */
+    function read(): Promise<void> {
+      reading ??= load().finally(() => { reading = null; });
+      return reading;
+    }
+
+    readListRef.current = read;
+    if (driver.mode === 'cloud') window.addEventListener('online', online);
+    void read();
+    // Remote changes, in cloud mode. The first one is a first read too.
+    const unsubscribe = driver.mode !== 'cloud' ? () => {} : driver.onProjectListChange((list) => {
+      if (cancelled) return;
+      const first = !wasRead;
+      took(list);
+      if (first) accountListSettled(driver, true);
+    });
     return () => {
       cancelled = true;
+      unsubscribe();
       clearTimeout(again);
-      window.removeEventListener('online', load);
+      window.removeEventListener('online', online);
     };
   }, [driver]);
+  const retryList = useCallback(() => { void readListRef.current(); }, []);
 
   // v0.21.0 (DASH26 §7 answer 1): a failed read of the person's settings is
   // tried again when the browser comes back online (and at each list
@@ -309,37 +335,14 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
     };
   }, [driver]);
 
-  // Subscribe to remote changes in cloud mode
-  useEffect(() => {
-    if (driver.mode !== 'cloud') return;
-    const unsub = driver.onProjectListChange((list) => {
-      setProjects(list);
-    });
-    return unsub;
-  }, [driver]);
-
-  // Register a synchronous reset callback invoked by StorageProvider's
-  // sign-out cleanup BEFORE the storage swap fires. Zeroes in-memory
-  // state so the prior user's projects do not flash in the UI during
-  // the onAuthStateChanged(null) cascade.
-  useEffect(() => {
-    // (No drops to clear here: sign-out always replaces the driver, and the
-    // drops still waiting go with it, above.)
-    return registerDataReset(() => {
-      setProjects([]);
-      setActiveProjectId(null);
-      setImportedActiveProject(null);
-      setIsLoaded(false);
-      setDriverLoading(true); // symmetric reset; new driver effect will set false when ready
-    });
-  }, []);
-
   // Adds a whole project (createProject, loadSampleProject and, since
   // v0.19.0, cloneProject come here). Without a placement it is appended and
   // made active at once; with one (Clone) it goes right after its source and
   // the open project stays as it was (DASH26 O18).
   const addProject = useCallback(
     (project: Project, placement?: ProjectPlacement): Promise<string> => {
+      // Begun in another place (a Clone's read, say): it is not made here.
+      if (driverRef.current !== driver) return Promise.reject(new Error('the session changed'));
       const { id, name } = project;
       const activate = placement === undefined;
       // Called synchronously, BEFORE the new id becomes active: the cloud
@@ -460,6 +463,7 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
         driver.setProjectPref(id, 'color', undefined);
         driver.setProjectPref(id, 'archived', undefined);
         const list = await driver.loadProjectList();
+        if (driverRef.current !== driver) return;
         setProjects(list);
 
         // Reset active project if the deleted one was active: the first
@@ -566,7 +570,8 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
     [driver, projects]
   );
 
-  const applyImportMerge = useCallback(
+  const importRef = useRef<Promise<unknown>>(Promise.resolve());
+  const writeImport = useCallback(
     async ({
       incoming,
       decisions,
@@ -655,7 +660,7 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
       // Deferred until after rollback so we only switch to a project that
       // actually exists. Applies to single-file adds and copies; never to
       // replaces, skips, or multi-project imports.
-      if (shouldAutoSwitch(incoming.length, result, failedAddedIds)) {
+      if (driverRef.current === driver && shouldAutoSwitch(incoming.length, result, failedAddedIds)) {
         const newId = result.added[0].id;
         driver.setActiveProjectId(newId);
         setActiveProjectId(newId);
@@ -702,6 +707,16 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
     },
     [driver, projects, activeProjectId],
   );
+  const applyImportMerge = useCallback(
+    (args: Parameters<typeof writeImport>[0]) => {
+      const done = writeImport(args);
+      importRef.current = done.catch(() => {});
+      return done;
+    },
+    [writeImport],
+  );
+  const whenNotImporting = useCallback(async () => { await importRef.current; }, []);
+  const reloadList = useCallback(() => readListRef.current(), []);
 
   const moveProject = useCallback(
     (draggedId: string, targetId: string, shownIds?: readonly string[]) => {
@@ -738,8 +753,12 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
       value={{
         projects,
         activeProjectId,
-        isLoaded,
-        driverLoading,
+        isLoaded: settled !== null,
+        unreachable: settled === 'unreachable',
+        retryList,
+        driverLoading: settled !== 'read' || rereading,
+        reloadList,
+        whenNotImporting,
         projectUpdateKey,
         importedActiveProject,
         createProject,

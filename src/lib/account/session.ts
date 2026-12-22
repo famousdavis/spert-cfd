@@ -29,7 +29,7 @@ import { KEYS, readKey, removeKey, writeKey } from './keys';
 import { codeOf, currentLife, nextLife, within, type Life } from './life';
 import { invitationAnswer, refreshCandidates, runAccountPhase, type Settle } from './offer';
 import { currentPage, leaveField } from './page';
-import { CLOSED_OFFER, getSession, patchSession } from './store';
+import { CLOSED_OFFER, gated, getSession, patchSession } from './store';
 import { forgetAcceptance, forgetOwed, passesTerms, recordAcceptance } from './terms';
 import { browserDriver, takeTouched } from './touched';
 import { CFD_WORDS } from './words';
@@ -77,7 +77,7 @@ async function settleSignedIn(user: User, provider: Provider | null, life: Life)
   const db = currentDb();
   if (!db) return;
   writeKey(KEYS.hint, '1');
-  const driver = createFirestoreDriver(user.uid, db);
+  const driver = gated(createFirestoreDriver(user.uid, db));
   settled = { user, driver, settle: noteSettle(provider !== null, life) };
   driver.onSaveLost?.(() => { if (life.live()) patchSession({ saveLost: true }); });
   clearTimeout(restoreTimer);
@@ -141,7 +141,7 @@ function endSession(how: 'keep' | 'anyway', next: 'browser' | 'person'): Ended {
   };
   if (next === 'browser') {
     forgetSession();
-    patchSession({ ...blank, status: 'signedOut', driver: browserDriver(), gateOpen: true });
+    patchSession({ ...blank, status: 'signedOut', driver: gated(browserDriver()), gateOpen: true });
   } else {
     // The hint and the acceptance are the next person's now.
     forgetOwed(ending?.user.uid);
@@ -199,7 +199,7 @@ async function onNobody(): Promise<void> {
 
 function showBrowser(): void {
   clearTimeout(restoreTimer);
-  patchSession({ status: 'signedOut', user: null, driver: browserDriver(), gateOpen: true, restoreTimedOut: false });
+  patchSession({ status: 'signedOut', user: null, driver: gated(browserDriver()), gateOpen: true, restoreTimedOut: false });
 }
 
 async function onPerson(user: User, provider: Provider | null): Promise<void> {

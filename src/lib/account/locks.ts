@@ -12,8 +12,8 @@
  *
  * Where the browser has no Web Locks everything runs without one (R-CFD-5).
  */
-import type { Life } from './life';
 import { PREFIX } from './keys';
+import type { Life } from './life';
 
 const webLocks = (): LockManager | undefined => (typeof navigator === 'undefined' ? undefined : navigator.locks);
 

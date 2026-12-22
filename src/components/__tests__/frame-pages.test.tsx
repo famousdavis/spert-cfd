@@ -26,8 +26,8 @@ const h = vi.hoisted(() => ({
 const { passThrough } = vi.hoisted(() => ({ passThrough: ({ children }: { children: ReactNode }) => children }));
 
 vi.mock('next/navigation', () => ({ usePathname: () => h.pathname, useRouter: () => ({ push: h.push }) }));
-vi.mock('@/contexts/auth-context', () => ({ AuthProvider: passThrough, useAuth: () => ({ user: null }) }));
-vi.mock('@/contexts/storage-context', () => ({ StorageProvider: passThrough, useStorage: () => ({ mode: 'local' }) }));
+vi.mock('@/contexts/auth-context', () => ({ AuthProvider: passThrough, useAuth: () => ({ user: null, status: 'signedOut', firebaseAvailable: true }) }));
+vi.mock('@/contexts/storage-context', () => ({ useStorage: () => ({ driver: { mode: 'local' } }) }));
 vi.mock('@/contexts/project-list-context', () => ({
   ProjectListProvider: passThrough,
   useProjectList: () => ({ isLoaded: h.isLoaded, projects: [], switchProject: vi.fn() }),
@@ -37,7 +37,6 @@ vi.mock('../invitation-banner', () => ({ InvitationBanner: () => <div data-notic
 vi.mock('../first-run-banner', () => ({ FirstRunBanner: () => <div data-notice="terms" /> }));
 vi.mock('../local-storage-warning-banner', () => ({ LocalStorageWarningBanner: () => <div data-notice="caution" /> }));
 vi.mock('../cloud-load-notice-banner', () => ({ CloudLoadNoticeBanner: () => <div data-notice="cloud-load" /> }));
-vi.mock('../cloud-storage-modal', () => ({ CloudStorageModal: ({ open }: { open: boolean }) => (open ? <div role="dialog" aria-label="Cloud Storage" /> : null) }));
 vi.mock('../projects-tab', async () => {
   const { HeadingRow } = await import('../heading-row');
   return { ProjectsTab: () => <><HeadingRow>Projects</HeadingRow><p>projects body</p></> };
@@ -163,24 +162,16 @@ describe('the frame on every screen (N3)', () => {
 });
 
 describe('loading (contract §7, D6)', () => {
-  it('renders the frame first: the heading row and "Loading..." in main, no notices yet, the chip aria-disabled', () => {
+  it('renders the frame first: the heading row and "Loading..." in main, no Terms notice yet, the chip aria-disabled', () => {
     h.isLoaded = false;
     show();
     framed('Projects', 'Projects');
     expect(main().textContent).toContain('Loading...');
-    expect(document.querySelector('[data-sf="notices"]')!.children).toHaveLength(0);
+    expect(document.querySelector('[data-notice="terms"]')).toBeNull();
     const chip = screen.getByRole('button', { name: 'Sign in' });
     expect(chip.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(chip);
     expect(screen.queryByRole('dialog')).toBeNull();
-  });
-
-  it('after the load the chip is no longer aria-disabled, and opens Cloud Storage', () => {
-    show();
-    const chip = screen.getByRole('button', { name: 'Sign in' });
-    expect(chip.hasAttribute('aria-disabled')).toBe(false);
-    fireEvent.click(chip);
-    expect(screen.getByRole('dialog', { name: 'Cloud Storage' })).toBeTruthy();
   });
 
   it('on another route the page shows at once, not "Loading..."', () => {

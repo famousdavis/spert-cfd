@@ -7,7 +7,7 @@
  * the responsibility into two pieces so each is independently testable:
  *
  *   - This module owns the sessionStorage write (durable across the
- *     OAuth popup round-trip and the consent-modal dance) and exposes
+ *     OAuth popup round-trip and the Terms dialog) and exposes
  *     a pure function callers can invoke without mocking the React
  *     tree.
  *   - useInvitationLanding still owns the URL strip (`router.replace`)

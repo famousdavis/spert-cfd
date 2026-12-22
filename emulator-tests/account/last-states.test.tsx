@@ -8,7 +8,6 @@
  */
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { LS_ACTIVE_PROJECT } from '@/lib/constants'
 import { ProjectListProvider } from '@/contexts/project-list-context'
 import { ActiveProjectProvider } from '@/contexts/active-project-context'
 import { ProjectDashboard } from '@/components/project-dashboard'
@@ -37,8 +36,9 @@ it('the project opens, and a state can be added', async () => {
   await Promise.all([ana.saveProject({ ...p, workflow: [second] }, p), ben.saveProject({ ...p, workflow: [first] }, p)])
   expect(await serverProject(p.id)).toMatchObject({ workflow: [], snapshots: [{ date: '2026-12-01' }] })
 
-  localStorage.setItem(LS_ACTIVE_PROJECT, p.id)
-  storage.driver = driverOn(anaUid, client(anaUid))
+  const page = driverOn(anaUid, client(anaUid))
+  page.setActiveProjectId(p.id)
+  storage.driver = page
   render(<ProjectListProvider><ActiveProjectProvider><ProjectDashboard /></ActiveProjectProvider></ProjectListProvider>)
   fireEvent.click(await screen.findByRole('button', { name: /edit/i }, { timeout: 10_000 }))
   fireEvent.click(await screen.findByRole('button', { name: /add state/i }))

@@ -45,7 +45,7 @@ import {
 } from './firestore-helpers';
 import { validateProjectData } from './storage';
 import { runCloudTransaction } from './cloud-transaction';
-import { LS_ACTIVE_PROJECT, DEBOUNCE_CLOUD_MS } from './constants';
+import { DEBOUNCE_CLOUD_MS } from './constants';
 import { DATA_VERSION } from './migrations';
 import { callRevokeInvite, callResendInvite } from './callables';
 import { normalizeUpdatedAt } from './updated-at';
@@ -1147,6 +1147,7 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
   // Listeners open now, each its own way to end it: `dispose` ends them all.
   const open = new Set<() => void>();
   let disposed = false;
+  let activeId: string | null = null;
 
   /** `off` once, however often it is called, and no longer listed. */
   function opened(off: () => void): () => void {
@@ -1279,18 +1280,13 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
     // All of it counts as unsent: the Delete, and its place in the order.
     deleteProject: (id: string): Promise<void> => countOut(deleteNow(id)),
 
-    // ── Preferences (always localStorage) ─────────────────
+    // ── The open project: this page's memory (v0.27.0) ────
+    // The stored pointer is this browser's own, and an account's id never goes in it.
 
-    getActiveProjectId(): string | null {
-      return localStorage.getItem(LS_ACTIVE_PROJECT);
-    },
+    getActiveProjectId: (): string | null => activeId,
 
     setActiveProjectId(id: string | null): void {
-      if (id) {
-        localStorage.setItem(LS_ACTIVE_PROJECT, id);
-      } else {
-        localStorage.removeItem(LS_ACTIVE_PROJECT);
-      }
+      activeId = id;
     },
 
     // It counts as unsent from the drop: it may wait for a turn, and for a read of the order.
