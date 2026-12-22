@@ -2,6 +2,7 @@
 // Licensed under the GNU General Public License v3.0.
 // See LICENSE file in the project root for full license text.
 
+import { randomUUID } from 'node:crypto'
 import { vi } from 'vitest'
 import { initializeApp, deleteApp } from 'firebase/app'
 import {
@@ -68,7 +69,7 @@ export async function closeClients() {
 
 /** Unique per call, so tests never share a document or a user's settings. */
 export function uniqueId(prefix: string) {
-  return `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`
+  return `${prefix}${Date.now().toString(36)}${randomUUID().slice(0, 8)}`
 }
 
 /** The project ProjectListProvider.createProject builds. */
