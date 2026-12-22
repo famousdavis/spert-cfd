@@ -62,16 +62,15 @@ export function fileClaimedRows(
 }
 
 /**
- * The sign-in edges: 'pre_auth' → 'claiming' when a user is signed in;
- * 'claiming' → 'idle' when the session ends. Anything else stays,
- * so a settlement that arrived while still 'pre_auth' is never overwritten.
+ * The sign-in edge: 'pre_auth' → 'claiming' when a user is signed in. Anything
+ * else stays, so a settlement that arrived while still 'pre_auth' is never
+ * overwritten.
  */
 export function authEdge(
   state: InvitationLandingState,
   signedIn: boolean,
 ): InvitationLandingState | null {
   if (state.kind === 'pre_auth' && signedIn) return { kind: 'claiming', tokenId: state.tokenId };
-  if (state.kind === 'claiming' && !signedIn) return { kind: 'idle' };
   return null;
 }
 
@@ -138,8 +137,8 @@ export function handleClaimSettled(
  *     the key. With no answer 30 s after 'claiming' began, 'failed' with no
  *     detail (the timeout wording).
  *  3. If the user dismisses the banner, the hook returns 'idle' until
- *     the next claim event. Sign-out during 'claiming' also returns to
- *     'idle'. Since v0.27.0 it does not use the key up: the session clears it
+ *     the next claim event. An ending of the session also returns to 'idle',
+ *     from every state. Since v0.27.0 it does not use the key up: the session clears it
  *     at a sign-out by choice and at a change of person, and at no other ending.
  *
  * Six states since v0.25.3 (WI-3): idle, pre_auth, claiming, claimed,
@@ -167,10 +166,19 @@ export function useInvitationLanding(): {
   const searchParams = useSearchParams();
   const [state, setState] = useState<InvitationLandingState>({ kind: 'idle' });
 
-  // 1) The sign-in edges (authEdge): 'pre_auth' → 'claiming' once the user is
-  //    set; 'claiming' → 'idle' if the session ends. ⚠️ Before the effect below, which then shows the invitation
-  //    again when the session kept its key. Until v0.25.3 the first edge went to 'idle', so
-  //    every claim that did not succeed made the banner vanish at sign-in.
+  // v0.27.0: what is said here is one session's: at every ending, a change of
+  // person included, it goes, in the same render as the person. The effect 2)
+  // below then shows the invitation again when the session kept its key.
+  const uid = user?.uid ?? null;
+  const [uidSeen, setUidSeen] = useState(uid);
+  if (uidSeen !== uid) {
+    setUidSeen(uid);
+    if (uidSeen !== null) setState({ kind: 'idle' });
+  }
+
+  // 1) The sign-in edge (authEdge): 'pre_auth' → 'claiming' once the user is
+  //    set. Until v0.25.3 it went to 'idle', so every claim that did not
+  //    succeed made the banner vanish at sign-in.
   //    Only 'pre_auth' moves, so a 'failed' that arrived first stays.
   useEffect(() => {
     if (!INVITATIONS_ENABLED) return;

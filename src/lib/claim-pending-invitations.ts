@@ -10,6 +10,7 @@ import {
 } from './firebase';
 import { callClaimPendingInvitations } from './callables';
 import { INVITATIONS_ENABLED } from './feature-flags';
+import { currentLife } from './account/life';
 import { INVITE_CLAIM_SETTLED_EVENT } from './invite-claim-event';
 
 /**
@@ -78,6 +79,10 @@ function settleRejection(err: unknown): void {
  * (MyScrumBudget v0.38.1, Forecaster v0.54.4, Story Map v0.59.3, AHP v0.21.3 and
  * GanttApp v0.36.2 removed the same line.)
  *
+ * v0.27.0: an answer that comes after the session it was asked for has ended is
+ * said to nobody. The page may be the next person's by then: it names a project
+ * of the first one's, and the invite key it would use up is for the next claim.
+ *
  * Never reads the invitation document: as the invitee, that read hits
  * `email_verified == true` in the rules and would re-break the same people.
  *
@@ -90,6 +95,7 @@ function settleRejection(err: unknown): void {
  * thrown while dispatching the answer can never dispatch a second event.
  */
 export function claimPendingInvitationsAndNotify(firebaseUser: User): void {
+  const life = currentLife();
   let call: Promise<ClaimPendingInvitationsResult>;
   try {
     if (!INVITATIONS_ENABLED) return;
@@ -100,7 +106,7 @@ export function claimPendingInvitationsAndNotify(firebaseUser: User): void {
     return;
   }
   void call.then(
-    (res) => settleAnswer(res?.claimed ?? [], firebaseUser.email || null),
-    settleRejection,
+    (res) => { if (life.live()) settleAnswer(res?.claimed ?? [], firebaseUser.email || null); },
+    (err: unknown) => { if (life.live()) settleRejection(err); },
   );
 }
