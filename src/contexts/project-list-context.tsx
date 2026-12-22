@@ -200,6 +200,11 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
   const [rereading, setRereading] = useState(false);
   const [projectUpdateKey, setProjectUpdateKey] = useState(0);
   const [importedActiveProject, setImportedActiveProject] = useState<Project | null>(null);
+  // v0.25.7 (A-01): the Leaves that are out. The ref is read synchronously by
+  // the revoked-event handler (which may run before any re-render); the state
+  // drives the tiles' "Leaving…".
+  const leavingRef = useRef<Set<string>>(new Set());
+  const [leavingIds, setLeavingIds] = useState<ReadonlySet<string>>(() => new Set());
   // v0.27.0: a new driver is another place. Nothing of the one before is shown
   // with it, not for one frame: reset during render (v0.19.0, DASH26 O21).
   const [driverSeen, setDriverSeen] = useState(driver);
@@ -210,6 +215,7 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
     setSettled(null);
     setRereading(false);
     setImportedActiveProject(null);
+    setLeavingIds(new Set());
   }
   // v0.19.0 (DASH26 PR #109 review -02, G2): the list as it is NOW, for a Clone
   // that names its copy after an await (the source's read). Kept in step after
@@ -234,9 +240,16 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
   const pendingMovesRef = useRef<PendingMove[]>([]);
   const confirmedOrderRef = useRef<string[]>([]);
   const driverRef = useRef(driver);
+  /** The last import, until it is written. */
+  const importRef = useRef<Promise<unknown>>(Promise.resolve());
+  // v0.27.0: an import or a Leave that is out goes with its driver too. The
+  // account never answers a driver whose session has ended, so a move would
+  // wait for that import, and its tile say "Leaving…", until a reload.
   useLayoutEffect(() => {
     driverRef.current = driver;
     pendingMovesRef.current = [];
+    importRef.current = Promise.resolve();
+    leavingRef.current = new Set();
   }, [driver]);
 
   // Load the project list when the driver changes. An account's list that
@@ -483,16 +496,6 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
     [driver, activeProjectId]
   );
 
-  // v0.25.7 (A-01): the Leaves that are out. The ref is read synchronously by
-  // the revoked-event handler (which may run before any re-render); the state
-  // drives the tiles' "Leaving…".
-  const leavingRef = useRef<Set<string>>(new Set());
-  const [leavingIds, setLeavingIds] = useState<ReadonlySet<string>>(() => new Set());
-  const setLeaving = useCallback((id: string, on: boolean) => {
-    if (on) leavingRef.current.add(id);
-    else leavingRef.current.delete(id);
-    setLeavingIds(new Set(leavingRef.current));
-  }, []);
   const isLeaving = useCallback((id: string) => leavingRef.current.has(id), []);
 
   // Scheduler's handleLeave (6e0f93e): the write, then the local removal
@@ -502,7 +505,14 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
   // waiting for the list listener, and the open project moves on.
   const leaveProject = useCallback(
     async (id: string): Promise<void> => {
-      setLeaving(id, true);
+      const leaving = leavingRef.current;
+      const mark = (on: boolean) => {
+        if (on) leaving.add(id);
+        else leaving.delete(id);
+        // Not after its session: the Leaves of the next one are not this one's to change.
+        if (leavingRef.current === leaving) setLeavingIds(new Set(leaving));
+      };
+      mark(true);
       try {
         await driver.leaveProject(id);
         if (driverRef.current !== driver) return;
@@ -521,10 +531,10 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
       } finally {
         // Cleared only after the removal above, in the same run, so a revoked
         // event for this id is ignored until the open project has moved on.
-        setLeaving(id, false);
+        mark(false);
       }
     },
-    [driver, setLeaving]
+    [driver]
   );
 
   const switchProject = useCallback(
@@ -570,7 +580,6 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
     [driver, projects]
   );
 
-  const importRef = useRef<Promise<unknown>>(Promise.resolve());
   const writeImport = useCallback(
     async ({
       incoming,

@@ -198,3 +198,35 @@ describe('the revoked event and the Leave, in either order', () => {
     expect(result.current.active.project).toBeNull();
   });
 });
+
+describe('a new session while a Leave is out (v0.27.0)', () => {
+  const deny = Object.assign(new Error('late'), { code: 'aborted' });
+
+  it('the Leave goes with its session; one of the same project begun in the next is not ended by its late answer', async () => {
+    const { result, rerender } = await mount();
+    await settle(() => { void result.current.list.leaveProject('s2').catch(() => {}); });
+    const old = answer;
+    expect(result.current.list.leavingIds.has('s2')).toBe(true);
+
+    driver = cloudDouble();
+    await settle(() => rerender());
+    expect([result.current.list.leavingIds.size, result.current.list.isLeaving('s2')]).toEqual([0, false]);
+
+    await settle(() => { void result.current.list.leaveProject('s2'); });
+    await settle(() => old.reject(deny));
+    expect([result.current.list.leavingIds.has('s2'), result.current.list.isLeaving('s2')]).toEqual([true, true]);
+    await settle(() => answer.resolve());
+    expect(ids(result.current.list.projects)).toEqual(['s1', 'o1']);
+    expect([result.current.list.leavingIds.size, result.current.list.isLeaving('s2')]).toEqual([0, false]);
+  });
+
+  it('access lost to a project whose Leave was cut short empties it, as any other', async () => {
+    const { result, rerender } = await mount();
+    await settle(() => { void result.current.list.leaveProject('s1').catch(() => {}); });
+    driver = cloudDouble();
+    await settle(() => rerender());
+    expect(result.current.active.project?.id).toBe('s1');
+    await settle(() => revoke('s1'));
+    expect(result.current.active.project).toBeNull();
+  });
+});
