@@ -10,13 +10,15 @@
 import net from 'node:net'
 
 const EMULATOR = Number(process.env.FIRESTORE_EMULATOR_HOST!.split(':')[1])
+/** Test files run side by side: each worker has two ports of its own. */
+const WORKER = Number(process.env.VITEST_POOL_ID ?? 1) - 1
 
 abstract class Link {
   /** The emulator takes four ports from its own; the links stand on the next. */
   readonly port: number
   protected readonly live = new Set<net.Socket>()
   private readonly server = net.createServer((client) => this.accept(client))
-  constructor(offset: number) { this.port = EMULATOR + offset }
+  constructor(offset: number) { this.port = EMULATOR + offset + 2 * WORKER }
 
   open = () => new Promise<void>((resolve, reject) => {
     this.server.once('error', reject)

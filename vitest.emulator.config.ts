@@ -28,8 +28,9 @@ export default defineConfig({
     // Real round trips, offline/online flips and a 200 ms save debounce.
     testTimeout: 30_000,
     hookTimeout: 30_000,
-    // One emulator, shared by every file.
-    fileParallelism: false,
+    // One emulator, shared by every file; no two tests share a document or a
+    // person. Three files at a time: account/links.ts has ports for three.
+    maxWorkers: 3,
   },
   resolve: {
     alias: {
