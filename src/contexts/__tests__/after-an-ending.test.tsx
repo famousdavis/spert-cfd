@@ -69,10 +69,13 @@ describe('an import the account has not answered', () => {
     await click('Review…');
     fireEvent.click(within(dialog()).getByRole('checkbox', { name: /^Goes/ }));
     await click('Move 1 project');
-    expect(app.getSession().offer.moving).toBe(true);
+    // The account takes writes in order, so its silence proves nothing: a move that had begun would have its record here.
+    const begun = () => Object.keys(localStorage).filter((k) => k.startsWith('spertcfd-acct:upload:')).length;
+    expect([app.getSession().offer.moving, begun()]).toEqual([true, 0]);
     act(() => world().release());
     await pageSettles();
     expect(dialog().textContent).toContain('Moved 1 project');
+    expect(begun()).toBe(1);
   });
 });
 

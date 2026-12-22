@@ -182,6 +182,17 @@ describe('the session ends during claiming (v0.27.0)', () => {
   });
 });
 
+describe('another person, with nobody signed in seen between (v0.27.0)', () => {
+  it('what was said to the first one is gone', () => {
+    const view = openLink();
+    signIn(view);
+    rows([{ appId: 'spertcfd', modelId: 'p1', modelName: 'Team board' }]);
+    expect(view.result.current.state.kind).toBe('claimed');
+    act(() => { h.user = { uid: 'other' }; view.rerender(); });
+    expect(view.result.current.state).toEqual({ kind: 'idle' });
+  });
+});
+
 describe('while a session is being restored (v0.27.0)', () => {
   it('nothing shows: whether anybody is signed in is not known; then the invitation does', () => {
     h.restoring = true;
