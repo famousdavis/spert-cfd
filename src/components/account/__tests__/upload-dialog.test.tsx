@@ -28,10 +28,10 @@ const signIn = async (uid: string) => { accept(); world().popup = () => person(u
 const enter = async (uid: string) => { accept(); act(() => world().report(person(uid))); await pageSettles(); };
 const leave = async () => { act(() => world().report(null)); await pageSettles(); };
 /** Unsent work, as a page that closed left it. */
-function hold(driverId: string, project: Project, mayHaveLanded = false): string {
+function hold(driverId: string, project: Project, mayHaveLanded = false, at = '2026-12-18T00:00:00.000Z'): string {
   const key = holdKey('u1', driverId, project.id);
   writeHold(key, {
-    sourceId: project.id, name: project.name, at: '2026-12-18T00:00:00.000Z', fp: contentFingerprint(project), project, shared: false, mayHaveLanded,
+    sourceId: project.id, name: project.name, at, fp: contentFingerprint(project), project, shared: false, mayHaveLanded,
   });
   return key;
 }
@@ -167,6 +167,24 @@ describe('two people in one browser [B8]', () => {
 });
 
 describe('unsent changes held here', () => {
+  it('two of one project are told apart by when each was held, its time with it; a project of this browser has its day alone [BB6]', async () => {
+    const project = aProject('c9', 'Held one'); // last edited on January 2, in the account
+    const [one, two] = [new Date(2026, 11, 18, 14, 5, 9), new Date(2026, 11, 18, 14, 5, 12)];
+    hold('d1', project, false, one.toISOString());
+    hold('d2', project, false, two.toISOString());
+    await loadApp();
+    await enter('u1');
+    if (!screen.queryByRole('dialog')) await click('Review…');
+    const day = (iso: string) => `Jan ${new Date(iso).getDate()}, 2026`;
+    expect(rows()).toEqual([
+      `FirstLast edited ${day('2026-01-02T00:00:00.000Z')}`,
+      `SecondLast edited ${day('2026-01-02T00:00:00.000Z')}`,
+      `Unsent changes to Held oneLast edited Dec 18, 2026, ${one.toLocaleTimeString()}`,
+      `Unsent changes to Held oneLast edited Dec 18, 2026, ${two.toLocaleTimeString()}`,
+    ]);
+    expect(one.toLocaleTimeString()).not.toBe(two.toLocaleTimeString());
+  });
+
   it('one that may already be in the account, and nothing else: "Review…" with no count [S5]', async () => {
     localStorage.removeItem('cfd-lab');
     localStorage.removeItem('cfd-lab-project-b1');

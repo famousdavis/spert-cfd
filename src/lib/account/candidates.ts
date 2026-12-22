@@ -24,6 +24,7 @@ export interface Candidate {
   /** Held: of a project someone else owns. */
   shared: boolean;
   createdAt: string;
+  /** Held: when it was held. The project's own is the account's, not the unsent change's. */
   updatedAt?: string;
   /** The account may already have it: listed, not counted. */
   may: boolean;
@@ -72,19 +73,18 @@ const isEditedCopy = (uid: string, id: string): boolean => recordsFor(id).some((
 export function listCandidates(uid: string, rows: readonly Project[]): Candidate[] {
   const dismissed = readDismissed(uid);
   const found: Candidate[] = [];
-  const add = (id: string, project: Project, more: Pick<Candidate, 'kind' | 'may' | 'shared'>) => {
-    const { name, createdAt, updatedAt } = project;
-    found.push({ id, name, createdAt, updatedAt, ...more, dismissed: dismissed.includes(id) });
+  const add = (id: string, { name, createdAt }: Project, more: Pick<Candidate, 'kind' | 'may' | 'shared' | 'updatedAt'>) => {
+    found.push({ id, name, createdAt, ...more, dismissed: dismissed.includes(id) });
   };
   for (const id of listedIds()) {
     const item = readBrowserItem(id);
     if (!item || excludedBecause(uid, id, item.fp)) continue;
     const standing = isEditedCopy(uid, id) ? 'new' : standingOf(item.project, uid, rows);
-    if (standing !== 'known') add(id, item.project, { kind: 'browser', may: standing === 'may', shared: false });
+    if (standing !== 'known') add(id, item.project, { kind: 'browser', may: standing === 'may', shared: false, updatedAt: item.project.updatedAt });
   }
   for (const { id, hold } of holdsFor(uid)) {
     if (excludedBecause(uid, id) || hasLanded(hold, rows)) continue;
-    add(id, hold.project, { kind: 'held', may: hold.mayHaveLanded, shared: hold.shared });
+    add(id, hold.project, { kind: 'held', may: hold.mayHaveLanded, shared: hold.shared, updatedAt: hold.at });
   }
   return found;
 }

@@ -58,7 +58,8 @@ function SignedIn({ user }: { user: User }) {
           {user.email && <p className={SMALL_TEXT}>{user.email}</p>}
         </div>
       </div>
-      <p>{accountSavedText(CFD_WORDS)}</p>
+      {/* Not beside the question: what it asks about has not reached the account. */}
+      {!question && <p>{accountSavedText(CFD_WORDS)}</p>}
       {candidates.length > 0 && (
         <p>
           {counted > 0 && `${candidatesText(counted, CFD_WORDS)} `}

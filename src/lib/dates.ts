@@ -21,6 +21,12 @@ export function formatDate(iso: string): string {
   return formatOrAsIs(iso, 'MMM d, yyyy');
 }
 
+/** A moment, to the second, as this place writes its time: "Jan 15, 2024, 2:05:09 PM" */
+export function formatDateTime(iso: string): string {
+  const date = parseISO(iso);
+  return isValid(date) ? `${formatDate(iso)}, ${date.toLocaleTimeString()}` : iso;
+}
+
 /** Format an ISO date string for short display: "Jan 15" */
 export function formatDateShort(iso: string): string {
   return formatOrAsIs(iso, 'MMM d');

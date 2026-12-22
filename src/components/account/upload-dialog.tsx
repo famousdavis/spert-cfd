@@ -10,7 +10,7 @@ import type { Candidate } from '@/lib/account/candidates';
 import { closeOffer, closeResult, moveTicked } from '@/lib/account/offer';
 import type { MoveResult } from '@/lib/account/store';
 import { CFD_WORDS, onlyShownHereText, prefsLeftText, unmarkedCopyText } from '@/lib/account/words';
-import { formatDate } from '@/lib/dates';
+import { formatDate, formatDateTime } from '@/lib/dates';
 import {
   CLOSE, KEEP_A_COPY, KEEP_A_COPY_NOTE, MAY_ALREADY_BE_IN_ACCOUNT, MOVING, NOT_NOW, SELECT_ALL, accountFullName,
   couldNotMoveText, createdOn, firstVisitText, fromSharedItem, lastEdited, moveButton, movedText, unsentChangesTo,
@@ -20,6 +20,12 @@ import { AccountModal, PRIMARY_BUTTON, SECONDARY_BUTTON, SMALL_TEXT } from './ac
 import { Segments } from './segments';
 
 const Note = ({ children }: { children: ReactNode }) => <span className={`block ${SMALL_TEXT}`}>{children}</span>;
+
+/** A hold says the time too: two tabs that closed on one project leave two rows of one name. */
+function when({ kind, createdAt, updatedAt }: Candidate): string {
+  if (!updatedAt) return createdOn(formatDate(createdAt));
+  return lastEdited(kind === 'held' ? formatDateTime(updatedAt) : formatDate(updatedAt));
+}
 
 function Choose({ email, candidates, firstVisit, moving }: {
   email: string; candidates: Candidate[]; firstVisit: boolean; moving: boolean;
@@ -55,7 +61,7 @@ function Choose({ email, candidates, firstVisit, moving }: {
               />
               <span className="min-w-0 [overflow-wrap:anywhere]">
                 {c.kind === 'held' ? unsentChangesTo(c.name) : c.name}
-                <Note>{c.updatedAt ? lastEdited(formatDate(c.updatedAt)) : createdOn(formatDate(c.createdAt))}</Note>
+                <Note>{when(c)}</Note>
                 {c.shared && <Note>{fromSharedItem(CFD_WORDS)}</Note>}
                 {c.may && <Note>{MAY_ALREADY_BE_IN_ACCOUNT}</Note>}
               </span>

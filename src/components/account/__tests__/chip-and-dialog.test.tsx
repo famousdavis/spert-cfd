@@ -199,6 +199,15 @@ describe('the question at a sign-out', () => {
     expect(world().projects().find((p) => p.id === 'c1')!.snapshots).toHaveLength(2);
   });
 
+  it('does not say the projects are saved while it stands; "Stay signed in" brings the line back [BB5]', async () => {
+    await unsent();
+    const saved = () => dialog().textContent!.includes('Your projects are saved to your account.');
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect([dialog().textContent!.includes('Some changes haven\'t reached your account yet.'), saved()]).toEqual([true, false]);
+    await click('Stay signed in');
+    expect([title(), saved()]).toEqual(['Account', true]);
+  });
+
   it('"Keep them": this browser\'s projects, nothing said, and the next sign-in offers the held one', async () => {
     const app = await unsent();
     await act(() => vi.advanceTimersByTimeAsync(5_000));
