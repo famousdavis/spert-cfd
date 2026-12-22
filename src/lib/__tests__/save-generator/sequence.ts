@@ -16,7 +16,8 @@
  *  - a deletion never takes along a value this page never showed (`unseen`), and is made otherwise (`beaten`);
  *  - a count Add Row copied never replaces one that is there (`fill`);
  *  - what is named as not saved was not saved, and nobody else's fault is claimed (`false-name`, `own`);
- *  - the screen shows the account with the person's changes on it, and never steps back (`screen`, `back`, `revoked`);
+ *  - the screen shows the account with the person's changes on it, never steps back, and once access is lost is never given the project again
+ *    (`screen`, `back`, `revoked`);
  *  - a hold has what the screen shows, is there while anything is unsent, and goes with the last of it (`hold`, `note`);
  *  - every save is answered, and the queue comes to rest (`promise`, `never`, `stop`).
  */
@@ -117,7 +118,6 @@ export class Sequence {
   private readonly viewerFrom: number;
   private viewer = false;
   private revoked = false;
-  private ownAnswer = false;
   private readRefused = false;
   /** The page's own version, while a refused read shows an older one. */
   private behind = 0;
@@ -215,6 +215,7 @@ export class Sequence {
 
   /** On EVERY copy the driver gives. Its `updatedAt` says which version of the account it is built on. */
   private onScreen(p: Raw): void {
+    if (this.revoked) this.fault ??= new Fault('revoked', `access is lost, and the project is shown again: ${inShort(p)}`);
     const v = this.versionOf(p);
     if (v === undefined) return;
     if (this.readRefused && v < this.pageVersion) {
@@ -223,9 +224,6 @@ export class Sequence {
       met.stepsBack++;
       this.behind = Math.max(this.behind, this.pageVersion);
       this.pageVersion = v;
-    }
-    if (this.revoked && !this.ownAnswer && v !== this.pageVersion) {
-      this.fault ??= new Fault('revoked', `access is lost, and the screen went from version ${this.pageVersion} to version ${v}`);
     }
     if (v < this.pageVersion) {
       this.fault ??= new Fault('back', `the screen stepped back from version ${this.pageVersion} of the account to version ${v}: ${inShort(p)}`);
@@ -869,9 +867,7 @@ export class Sequence {
     for (let i = 0; i < 60 && (a.tx || vi.getTimerCount()); i++) {
       if (a.tx) {
         if (a.tx.stage === 'read') this.att = null;
-        this.ownAnswer = a.tx.stage === 'answer';
-        this.trace.push(`  ${await a.step(this.ownAnswer ? 'ok' : 'refused')}`);
-        this.ownAnswer = false;
+        this.trace.push(`  ${await a.step(a.tx.stage === 'answer' ? 'ok' : 'refused')}`);
       } else {
         vi.advanceTimersToNextTimer();
         await settle();

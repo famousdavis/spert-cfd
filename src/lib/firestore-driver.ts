@@ -942,7 +942,10 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
         const code = (err as { code?: string }).code;
         console.error('onProjectChange listener error:', code ?? err);
         if (code === 'permission-denied') {
-          queueOf(id).odd = undefined; // no access: nothing it brought is shown any more
+          // No access: nothing it brought is shown any more, nor the project again when
+          // an unsent change is refused after this, until the page asks for it anew.
+          queueOf(id).odd = undefined;
+          listeners.delete(id);
           // Access to this project was revoked. Unsubscribe the failing
           // listener and notify the UI to remove it from view.
           // onProjectListChange self-recovers (revoked doc falls out of

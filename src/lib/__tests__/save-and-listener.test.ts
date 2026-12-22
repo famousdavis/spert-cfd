@@ -276,33 +276,82 @@ describe('a read that ends for good judges nothing: the delivery it was to judge
     expect(page.shown.name).toBe('C');
   });
 
-  it.each([['before', true], ['after', false]])('access lost, the listener told %s the read is refused: nothing new is shown after it, and nothing is named', async (_when, first) => {
+  it.each([['before', true], ['after', false]])('access lost, the listener told %s the read is refused: nothing at all is shown after it, and nothing is named', async (_when, first) => {
+    if (!first) await page.account.step('refused');
+    page.account.revoke();
+    await settle();
+    const heard = page.seen.length;
     if (first) {
-      page.account.revoke();
-      await settle();
       await page.account.step('refused');
       expect(page.seen).not.toContain('B');
-    } else {
-      await page.account.step('refused');
-      page.account.revoke();
-      await settle();
     }
-    const at = page.shown.name;
-    const heard = page.seen.length;
     page.collaborator({ name: 'SECRET' });
     await wait(60_000);
     await refuseAll();
-    expect(page.shown.name).toBe(at);
-    expect(page.seen.slice(heard).every((x) => x === at)).toBe(true);
+    expect(page.seen).toHaveLength(heard);
     expect([page.named, page.account.attempts, page.driver.isUnsent('p')]).toEqual([[], 1, false]);
   });
 
-  it('access lost while a read waits to be tried again: it is not tried, and nothing new is shown', async () => {
+  it('access lost while a read waits to be tried again: it is not tried, and nothing at all is shown', async () => {
     await page.account.step('offline');
+    const heard = page.seen.length;
     page.account.revoke();
     await settle();
     await wait(120_000);
-    expect([page.shown.name, page.account.attempts, page.named, vi.getTimerCount()]).toEqual(['A', 1, [], 0]);
+    expect(page.seen).toHaveLength(heard);
+    expect([page.account.attempts, page.named, vi.getTimerCount()]).toEqual([1, [], 0]);
+  });
+});
+
+describe('access lost while something of this page is unsent: nothing of the project is shown again [§5.5]', () => {
+  beforeEach(async () => { page = await new CloudPage().open(); });
+  /** The listener is refused. Returns how many times the page has been given the project by then. */
+  const lost = async () => {
+    page.account.revoke();
+    await settle();
+    return page.seen.length;
+  };
+
+  it.each([
+    ['waiting for its 200 ms', async () => {}, 'refused'],
+    ['on its way, before its commit', async () => { await wait(200); }, 'refused'],
+    ['on its way, at its commit', async () => { await wait(200); await page.account.step('ok'); }, 'refused'],
+    ['waiting to be sent again', async () => { await wait(200); await page.account.step('offline'); }, 'refused'],
+    ['landed, its answer on the way', async () => { await wait(200); await page.account.step('ok'); await page.account.step('ok'); }, 'ok'],
+  ] as const)('a change %s', async (_when, until, then) => {
+    const save = page.types(5);
+    await until();
+    const heard = await lost();
+    for (let i = 0; i < 5; i++) {
+      await wait(31_000);
+      await page.account.run(then);
+    }
+    expect(page.seen).toHaveLength(heard);
+    expect(save.v === 'resolved').toBe(then === 'ok');
+    expect(page.named).toHaveLength(then === 'ok' ? 0 : 1);
+    expect([page.driver.isUnsent('p'), vi.getTimerCount()]).toEqual([false, 0]);
+  });
+
+  it('a change given after it: refused, and named, and not shown', async () => {
+    const heard = await lost();
+    const save = page.types(5);
+    await wait(200);
+    await page.account.run('refused');
+    expect([page.seen.length - heard, save.v, page.named.length]).toEqual([0, 'rejected:permission-denied', 1]);
+  });
+
+  it('asked for anew, it is shown again; and the one who asked before can go without ending that', async () => {
+    const seen: string[] = [];
+    const stop = page.driver.onProjectChange('p', (p) => { seen.push(p!.name); });
+    await lost();
+    await page.open();
+    const heard = page.seen.length;
+    stop();
+    page.collaborator({ name: 'C' });
+    await page.hears();
+    expect([page.shown.name, page.seen.length - heard, seen]).toEqual(['C', 1, []]);
+    page.types(5);
+    expect(countOf(page.shown)).toBe(5);
   });
 });
 
