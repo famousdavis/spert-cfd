@@ -25,6 +25,7 @@ import {
 import { currentDb } from './instance';
 import { removeKey } from './keys';
 import { ENDED, NO_ANSWER, codeOf, within, type Life } from './life';
+import { holdClosing, ifNotClosing } from './locks';
 import { countMoved, readRecord, recordsOf, removeRecord, writeRecord, type UploadRecord } from './records';
 
 /** One move, or one Close, for one person. */
@@ -81,8 +82,8 @@ async function complete({ uid, life }: Mover, id: string, accountId: string, hel
 }
 
 /**
- * The item gets into the account, complete, and its record says `moved`. Throws what stopped it, the record then left
- * as it is. True: the account had no room for its colour and archive.
+ * The item gets into the account, complete. Throws what stopped it, the record then left as it is. True: the account
+ * had no room for its colour and archive.
  */
 async function land(m: Mover, id: string, record: UploadRecord, item: Item | null, held: boolean): Promise<boolean> {
   if (!(await accountHas(m, record.accountId, WAIT_MS))) {
@@ -101,14 +102,18 @@ async function land(m: Mover, id: string, record: UploadRecord, item: Item | nul
       }
     }
   }
-  const noRoom = await complete(m, id, record.accountId, held);
-  writeRecord(m.uid, id, { ...record, state: 'moved' });
-  return noRoom;
+  return complete(m, id, record.accountId, held);
 }
 
 const readItem = (uid: string, id: string, held: boolean): Item | null => (held ? readHeldItem(uid, id) : readBrowserItem(id));
 
-export interface Moved { id: string; held: boolean; record: UploadRecord }
+export interface Moved {
+  id: string;
+  held: boolean;
+  record: UploadRecord;
+  /** Its result is closed: other tabs may finish what is left of it. */
+  release(): void;
+}
 export type MoveOutcome =
   | { kind: 'moved'; moved: Moved; noRoom: boolean }
   | { kind: 'failed'; reason: string }
@@ -126,7 +131,10 @@ export async function moveOne(m: Mover, c: Pick<Candidate, 'id' | 'kind' | 'name
   if (!writeRecord(m.uid, c.id, record)) return { kind: 'failed', reason: REASON_FAILED };
   try {
     const noRoom = await land(m, c.id, record, item, held);
-    return { kind: 'moved', moved: { id: c.id, held, record }, noRoom };
+    // ⚠️ Before the record says `moved`: a sign-in in another tab finishes a moved item whose lock is free.
+    const release = await within(m.life, holdClosing(m.uid, c.id, m.life), WAIT_MS);
+    writeRecord(m.uid, c.id, { ...record, state: 'moved' });
+    return { kind: 'moved', moved: { id: c.id, held, record, release }, noRoom };
   } catch (err) {
     console.error('A project was not moved:', codeOf(err));
     return { kind: 'failed', reason: reasonFor(codeOf(err)) };
@@ -148,7 +156,7 @@ function clearHere(uid: string, id: string, held: boolean, fp: string): void {
 }
 
 /** Close, for one item that stays only in the account. With no answer both stay, for the next sign-in. */
-export async function finishOne(m: Mover, { id, held, record }: Moved): Promise<void> {
+export async function finishOne(m: Mover, { id, held, record }: Omit<Moved, 'release'>): Promise<void> {
   try {
     const there = await accountHas(m, record.accountId, SHORT_WAIT_MS);
     if (readRecord(m.uid, id)?.accountId !== record.accountId) return; // another tab finished it
@@ -175,7 +183,15 @@ async function finishRecord(m: Mover, id: string, record: UploadRecord, held: bo
     return;
   }
   try {
-    if (record.state === 'pending') await land(m, id, record, item, held);
+    if (record.state === 'moved') {
+      await ifNotClosing(m.uid, id, async () => {
+        // Its result can have been closed since the record was read, and the copy kept.
+        if (readRecord(m.uid, id)?.state === 'moved') await finishOne(m, { id, held, record });
+      });
+      return;
+    }
+    await land(m, id, record, item, held);
+    writeRecord(m.uid, id, { ...record, state: 'moved' });
     await finishOne(m, { id, held, record });
   } catch (err) {
     console.error('An unfinished move was not completed:', codeOf(err));

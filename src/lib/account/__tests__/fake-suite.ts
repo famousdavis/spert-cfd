@@ -30,6 +30,7 @@ export const coded = (code: string) => Object.assign(new Error(code), { code });
 interface Instance { app: object; dead: boolean; gone: boolean; out: Set<object>; reads: Set<(err: unknown) => void> }
 interface Ref { db: Instance; path: string }
 interface Write { db: Instance; path: string; land(): void; resolve(): void; reject(err: unknown): void }
+type Step<T> = (lock: { name: string } | null) => T | Promise<T>;
 type AuthListener = (user: User | null) => void;
 
 function newInstance(app: object = {}): Instance {
@@ -106,11 +107,15 @@ class World {
     this.db = newInstance();
   }
   newTab(): void { this.db = newInstance(); }
-  /** Web Locks, one queue for each name, across the tabs. */
+  /** Web Locks, exclusive: one queue for each name, across the tabs; `ifAvailable` answers null for one that is taken. */
   locks = new Map<string, Promise<unknown>>();
-  request = <T,>(name: string, step: () => Promise<T>): Promise<T> => {
-    const mine = (this.locks.get(name) ?? Promise.resolve()).catch(() => {}).then(step);
+  request = <T,>(name: string, a: Step<T> | { ifAvailable?: boolean }, b?: Step<T>): Promise<T> => {
+    const [how, step] = typeof a === 'function' ? [{}, a] : [a, b!];
+    if (how.ifAvailable && this.locks.has(name)) return Promise.resolve(step(null));
+    const mine = (this.locks.get(name) ?? Promise.resolve()).catch(() => {}).then(() => step({ name }));
     this.locks.set(name, mine);
+    const over = () => { if (this.locks.get(name) === mine) this.locks.delete(name); };
+    mine.then(over, over);
     return mine;
   };
   projects(): Array<Raw & { id: string }> {

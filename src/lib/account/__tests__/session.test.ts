@@ -172,6 +172,22 @@ describe('the Terms', () => {
     expect(localStorage.getItem(PENDING)).toBeNull();
   });
 
+  it('the page goes before the record is answered: the next load is let through and writes it, once', async () => {
+    world().holds = (what) => what === 'set users/u1';
+    await signedIn();
+    expect(world().docs.has('users/u1')).toBe(false);
+    expect(JSON.parse(localStorage.getItem(PENDING)!)).toEqual({ uid: 'u1', version: TERMS });
+    localStorage.removeItem(ACCEPTED); // another tab, or another SPERT app in this browser
+    world().closePage();
+    world().holds = () => false;
+    const next = await loadPage();
+    expect(next.getSession()).toMatchObject({ status: 'signedIn', notice: null });
+    expect(world().docs.get('users/u1')!.tosVersion).toBe(TERMS);
+    expect(localStorage.getItem(PENDING)).toBeNull();
+    await loadPage();
+    expect(world().log.filter((x) => x === 'set users/u1')).toHaveLength(1);
+  });
+
   it.each([['an acceptance of another version', OUTDATED], ['no acceptance', null]])('restored with %s: the account’s record decides', async (_what, stored) => {
     localStorage.setItem(HINT, '1');
     if (stored) localStorage.setItem(ACCEPTED, stored);

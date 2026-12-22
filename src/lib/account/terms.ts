@@ -70,16 +70,19 @@ async function writeRecord(user: User, life: Life): Promise<void> {
   await (stored.exists() ? setDoc(ref, record, { merge: true }) : setDoc(ref, { ...record, appId: APP_ID }));
 }
 
-/** After a settle, never awaited: after a sign-in here, or for a record still owed. A failure signs nobody out. */
+/**
+ * After a settle, never awaited: after a sign-in here, or for a record still owed. A failure signs nobody out.
+ * Noted as owed until it is known to be there: a page can go before the account answers.
+ */
 export async function recordAcceptance(user: User, signedInHere: boolean, life: Life, onFailed: () => void): Promise<void> {
-  if (!signedInHere && owedBy() !== user.uid) return;
+  if (signedInHere) noteOwed(user.uid);
+  else if (owedBy() !== user.uid) return;
   try {
     await writeRecord(user, life);
     if (life.live()) forgetOwed(user.uid);
   } catch (err) {
     if (!life.live()) return;
     console.error('Failed to write consent record:', codeOf(err));
-    noteOwed(user.uid);
     onFailed();
   }
 }

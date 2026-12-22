@@ -154,13 +154,17 @@ export async function closeResult(keep: boolean): Promise<void> {
   const { uid } = user;
   const kept = keep ? result.moved.filter((m) => !m.held) : [];
   const unmarked = kept.filter((m) => !keepOne(uid, m)).length;
+  for (const moved of kept) moved.release();
   const leaving = result.moved.filter((m) => !kept.includes(m));
   // The dialog does not wait for the account; it stays only to say that a copy could not be marked.
   const said = { ...result, moved: [], failed: [], noRoom: 0, unmarked };
   patchSession({ offer: unmarked ? { ...offer, result: said } : CLOSED_OFFER });
   if (leaving.length) {
     await withAccountLock(uid, async () => {
-      for (const moved of leaving) if (life.live()) await finishOne({ uid, life }, moved);
+      for (const moved of leaving) {
+        if (life.live()) await finishOne({ uid, life }, moved);
+        moved.release();
+      }
     });
   }
   if (life.live()) refreshCandidates();

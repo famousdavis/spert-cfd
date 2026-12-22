@@ -378,6 +378,19 @@ describe('Keep a copy', () => {
     expect(copies()).toHaveLength(1);
   });
 
+  it('kept, edited, and moved again in the same session', async () => {
+    const page = await signedInLoad();
+    await move(page, 'b1');
+    await page.closeResult(true);
+    editHere();
+    await page.read();
+    vi.useFakeTimers();
+    void move(page, 'b1');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(page.getSession().offer.result).toMatchObject({ moved: [{ id: 'b1' }], failed: [] });
+    expect(copies()).toHaveLength(2);
+  });
+
   it('no room to mark it: said, the copy stays, and it is still recognised', async () => {
     const page = await signedInLoad();
     await move(page, 'b1');
@@ -455,6 +468,65 @@ describe('two tabs', () => {
     await settle();
     expect(world().log.filter((x) => x.startsWith('set spertcfd_projects'))).toHaveLength(1);
     expect(copies()).toHaveLength(1);
+  });
+
+  describe('one with its result open, a sign-in in the other', () => {
+    async function open(): Promise<PageLoad> {
+      const one = await signedInLoad();
+      await move(one, 'b1');
+      await signedInLoad({ beside: true });
+      expect(here()).not.toBeNull();
+      expect(records()).toMatchObject([{ state: 'moved' }]);
+      return one;
+    }
+
+    it('the copy and its record stay, and "Keep a copy" keeps it, through the next sign-in too', async () => {
+      const one = await open();
+      await one.closeResult(true);
+      await signedInLoad({ beside: true });
+      expect(here()).not.toBeNull();
+      expect(records()).toMatchObject([{ state: 'kept' }]);
+    });
+
+    it('Close removes it', async () => {
+      const one = await open();
+      await one.closeResult(false);
+      expect([here(), records()]).toEqual([null, []]);
+    });
+
+    it('Close with no answer from the account: the next sign-in in the other tab finishes it', async () => {
+      const one = await open();
+      refuse('get spertcfd_projects', 'unavailable');
+      await one.closeResult(false);
+      expect(here()).not.toBeNull();
+      work();
+      await signedInLoad({ beside: true });
+      expect([here(), records()]).toEqual([null, []]);
+    });
+
+    it('signed out with it open: the next sign-in finishes it, whichever tab', async () => {
+      await open();
+      world().report(null);
+      await settle();
+      expect(here()).not.toBeNull();
+      await signedInLoad({ beside: true });
+      expect([here(), records()]).toEqual([null, []]);
+    });
+
+    it('kept while the other tab’s sign-in was at an earlier item: it stays', async () => {
+      const one = await signedInLoad();
+      await move(one, 'b1', 'b2');
+      const first = records()[0]; // the pass takes them in this order
+      const [early, late] = first.name === 'Mine' ? ['b1', 'b2'] : ['b2', 'b1'];
+      one.getSession().offer.result!.moved.find((m) => m.id === early)!.release();
+      world().holds = (what) => what === `get spertcfd_projects/${first.accountId}`;
+      await signedInLoad({ beside: true });
+      void one.closeResult(true);
+      await settle();
+      world().release();
+      await settle();
+      expect(here(late)).not.toBeNull();
+    });
   });
 
   it('the same project ticked in both: one', async () => {
