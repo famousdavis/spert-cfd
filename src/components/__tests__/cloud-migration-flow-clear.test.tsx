@@ -69,7 +69,7 @@ const account = () => [...h.account.values()].map((p) => `${p.name}{${daysOf(p a
 const make = (p: Project) => void createLocalStorageDriver().createProject(p);
 const record = (id: string, day: number) => {
   const p = JSON.parse(localStorage.getItem(KEY + id)!) as Project;
-  void createLocalStorageDriver().saveProject({ ...p, snapshots: [...p.snapshots, ...project('x', 'x', [day]).snapshots] });
+  void createLocalStorageDriver().saveProject({ ...p, snapshots: [...p.snapshots, ...project('x', 'x', [day]).snapshots] }, p);
 };
 /** The projects this tab lists now; a project another tab makes later is not among them. */
 async function thisTabLists() {

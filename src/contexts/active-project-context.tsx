@@ -12,6 +12,7 @@ import {
   useEffect,
   type ReactNode,
 } from 'react';
+import { flushSync } from 'react-dom';
 import type { Project, WorkflowState, Snapshot, ProjectSettings } from '@/types';
 import { useProjectList } from './project-list-context';
 import { useStorage } from './storage-context';
@@ -25,7 +26,8 @@ interface ActiveProjectContextValue {
   snapshots: Snapshot[];
   settings: ProjectSettings;
   updateWorkflow: (states: WorkflowState[]) => void;
-  updateSnapshots: (snapshots: Snapshot[]) => void;
+  /** `filled`: a day new here came from Add Row, its counts copied by the page, not typed. */
+  updateSnapshots: (snapshots: Snapshot[], how?: { filled?: boolean }) => void;
   updateSettings: (patch: Partial<ProjectSettings>) => void;
   /**
    * v0.19.0 (DASH26 R25, O24): true once a save of an edit was refused because
@@ -56,12 +58,14 @@ const ActiveProjectContext = createContext<ActiveProjectContextValue | null>(nul
 function saveEdit(
   driver: StorageDriver,
   project: Project,
+  from: Project,
   where: string,
   onSaved: (storageFull: boolean) => void,
+  how?: { filled?: boolean },
 ): void {
   let saved: Promise<void>;
   try {
-    saved = driver.saveProject(project);
+    saved = driver.saveProject(project, from, how);
   } catch (err) {
     saved = Promise.reject(err);
   }
@@ -183,15 +187,22 @@ export function ActiveProjectProvider({ children }: { children: ReactNode }) {
 
   // Flush pending writes on unmount
   useEffect(() => {
-    return () => driver.flush();
+    return () => { void driver.flush(); };
   }, [driver]);
 
   // D2: Register both beforeunload (desktop) and pagehide (iOS Safari, bfcache)
   // with distinct handler references so removeEventListener can unregister each
   // independently.
+  // v0.27.0: a transaction started at a close does not arrive (measured), so at
+  // `pagehide` the field in focus commits first, and then what the account does
+  // not have is kept in this browser.
   useEffect(() => {
-    const handleBeforeUnload = () => driver.flush();
-    const handlePageHide = () => driver.flush();
+    const handleBeforeUnload = () => { void driver.flush(); };
+    const handlePageHide = () => {
+      flushSync(() => (document.activeElement as HTMLElement | null)?.blur?.());
+      driver.closeHold?.();
+      void driver.flush();
+    };
     window.addEventListener('beforeunload', handleBeforeUnload);
     window.addEventListener('pagehide', handlePageHide);
     return () => {
@@ -208,43 +219,38 @@ export function ActiveProjectProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  // v0.27.0: every edit is built on `project` as THIS render has it, the same
+  // object the components drew `workflow`, `snapshots` and `settings` from. In
+  // cloud mode the driver is given both, so a delivery between the render and
+  // the edit is not taken for the person's change, and it gives back the copy to
+  // show. In local mode the edit goes on the newest copy, as before.
+  const edit = useCallback(
+    (patch: (p: Project) => Partial<Project>, where: string, how?: { filled?: boolean }) => {
+      if (!project) return;
+      if (driver.mode === 'cloud') {
+        saveEdit(driver, { ...project, ...patch(project) }, project, where, setStorageFull, how);
+        return;
+      }
+      setProject((prev) => {
+        if (!prev) return prev;
+        const updated = { ...prev, ...patch(prev) };
+        saveEdit(driver, updated, prev, where, setStorageFull);
+        return updated;
+      });
+    },
+    [driver, project],
+  );
   const updateWorkflow = useCallback(
-    (states: WorkflowState[]) => {
-      setProject((prev) => {
-        if (!prev) return prev;
-        const updated = { ...prev, workflow: states };
-        saveEdit(driver, updated, 'updateWorkflow', setStorageFull);
-        return updated;
-      });
-    },
-    [driver]
+    (workflow: WorkflowState[]) => edit(() => ({ workflow }), 'updateWorkflow'),
+    [edit],
   );
-
   const updateSnapshots = useCallback(
-    (snapshots: Snapshot[]) => {
-      setProject((prev) => {
-        if (!prev) return prev;
-        const updated = { ...prev, snapshots };
-        saveEdit(driver, updated, 'updateSnapshots', setStorageFull);
-        return updated;
-      });
-    },
-    [driver]
+    (snapshots: Snapshot[], how?: { filled?: boolean }) => edit(() => ({ snapshots }), 'updateSnapshots', how),
+    [edit],
   );
-
   const updateSettings = useCallback(
-    (patch: Partial<ProjectSettings>) => {
-      setProject((prev) => {
-        if (!prev) return prev;
-        const updated = {
-          ...prev,
-          settings: { ...prev.settings, ...patch },
-        };
-        saveEdit(driver, updated, 'updateSettings', setStorageFull);
-        return updated;
-      });
-    },
-    [driver]
+    (patch: Partial<ProjectSettings>) => edit((p) => ({ settings: { ...p.settings, ...patch } }), 'updateSettings'),
+    [edit],
   );
 
   return (

@@ -131,7 +131,7 @@ export function StorageProvider({ children, fallback }: { children: ReactNode; f
       // performSignOutWithCleanup — do nothing further.
       const firestore = db; // narrow for closure
       setDriver((prev) => {
-        if (user) prev?.flush();
+        if (user) void prev?.flush();
         const next = createFirestoreDriver(user.uid, firestore);
         driverRef.current = next;
         return next;
@@ -141,7 +141,7 @@ export function StorageProvider({ children, fallback }: { children: ReactNode; f
         // Only flush if user is still present. On sign-out
         // (user === null), performSignOutWithCleanup already cancelled
         // pending writes; flushing would fire setDoc with revoked creds.
-        if (user) prev?.flush();
+        if (user) void prev?.flush();
         const next = createLocalStorageDriver();
         driverRef.current = next;
         return next;
@@ -154,7 +154,7 @@ export function StorageProvider({ children, fallback }: { children: ReactNode; f
   // cancelled by performSignOutWithCleanup.
   useEffect(() => {
     return () => {
-      if (user) driver?.flush();
+      if (user) void driver?.flush();
     };
   }, [driver, user]);
 

@@ -5,9 +5,10 @@
 //
 // Renaming the open project, then editing it, must keep the new name.
 //
-// Two contexts write a project. ProjectListContext.renameProject reads the
-// stored project and saves it under the new name; ActiveProjectContext saves
-// its own in-memory copy, name included, on every edit. Before v0.17.6 that
+// Two contexts write a project. In local mode ProjectListContext.renameProject
+// reads the stored project and saves it under the new name; ActiveProjectContext
+// saves its own in-memory copy, name included, on every edit. (In cloud mode,
+// since v0.27.0, each gives the driver its own change, and only that is written.) Before v0.17.6 that
 // copy never learned the new name, so the next edit (Add Row, a settings
 // toggle, a workflow change) wrote the old name back over the rename, in both
 // storage modes, and the card showed the old name after a reload.
@@ -38,12 +39,19 @@ type DocListener = { path: string; next: (s: unknown) => void };
 let server: Map<string, Data>;
 let docListeners: DocListener[];
 
-const later = <T,>(fn: () => T) => new Promise<T>((res) => setTimeout(() => res(fn()), RTT_MS));
+const later = <T,>(fn: () => T) => new Promise<void>((res) => setTimeout(res, RTT_MS)).then(fn);
 const snapOf = (ref: Ref, data: Data | undefined) => ({
   id: ref.id,
   exists: () => data !== undefined,
   data: () => data,
   metadata: { hasPendingWrites: false },
+});
+
+/** The rules refuse a read of a project that is not there. */
+const read = (ref: Ref) => later(() => {
+  const data = server.get(ref.path);
+  if (data === undefined && ref.col === PROJECTS) throw Object.assign(new Error('denied'), { code: 'permission-denied' });
+  return snapOf(ref, data);
 });
 
 vi.mock('firebase/firestore', () => ({
@@ -54,27 +62,30 @@ vi.mock('firebase/firestore', () => ({
   arrayUnion: (...v: unknown[]) => ({ _arrayUnion: v }),
   arrayRemove: (...v: unknown[]) => ({ _arrayRemove: v }),
   deleteField: () => ({ _deleteField: true }),
-  runTransaction: async () => {},
-  deleteDoc: async () => {},
-  getDocFromCache: async () => {
-    throw Object.assign(new Error('Failed to get document from cache.'), { code: 'unavailable' });
+  // A save (v0.27.0): it reads, and its write lands when it commits.
+  runTransaction: async (_db: unknown, fn: (tx: unknown) => Promise<unknown>) => {
+    const sets: Array<() => void> = [];
+    const result = await fn({
+      get: (ref: Ref) => read(ref),
+      set: (ref: Ref, data: Data, opts: { mergeFields: string[] }) => {
+        const picked = Object.fromEntries(opts.mergeFields.map((f) => [f, data[f]]));
+        sets.push(() => server.set(ref.path, { ...server.get(ref.path), ...picked }));
+      },
+    });
+    for (const land of sets) land();
+    return result;
   },
-  getDocs: async () => {
+  deleteDoc: async () => {},
+  getDocsFromServer: async () => {
     const docs = [...server.entries()]
       .filter(([path, d]) => path.startsWith(PROJECTS + '/') && (d.members as Data)?.[UID])
       .map(([path, d]) => ({ id: path.split('/')[1], data: () => d }));
     return { forEach: (cb: (d: unknown) => void) => docs.forEach(cb) };
   },
-  getDoc: (ref: Ref) => later(() => snapOf(ref, server.get(ref.path))),
-  setDoc: async (ref: Ref, data: Data, opts?: { mergeFields?: string[]; merge?: boolean }) => {
-    if (ref.col !== PROJECTS) return;
-    const prev = server.get(ref.path) ?? {};
-    if (opts?.mergeFields) {
-      const picked = Object.fromEntries(opts.mergeFields.map((f) => [f, data[f]]));
-      server.set(ref.path, { ...prev, ...picked });
-    } else {
-      server.set(ref.path, opts?.merge ? { ...prev, ...data } : data);
-    }
+  getDoc: (ref: Ref) => read(ref),
+  getDocFromServer: (ref: Ref) => read(ref),
+  setDoc: async (ref: Ref, data: Data) => {
+    if (ref.col === PROJECTS) server.set(ref.path, data); // a create
   },
   onSnapshot: (ref: Ref | { _query: true }, next: (s: unknown) => void) => {
     if ('_query' in ref) return () => {}; // project-list listener: silent here

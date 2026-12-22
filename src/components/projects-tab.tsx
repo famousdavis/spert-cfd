@@ -216,7 +216,7 @@ export function ProjectsTab({ onOpenInCfd, onOpenSample }: ProjectsTabProps) {
   // Edit renames through renameProject, which v0.17.6 keeps the open copy in
   // step with. An unchanged name saves nothing, as the inline rename did.
   const handleUpdate = useCallback((name: string) => {
-    if (dialog?.kind === 'edit' && name !== dialog.name) renameProject(dialog.projectId, name);
+    if (dialog?.kind === 'edit' && name !== dialog.name) renameProject(dialog.projectId, name, dialog.name);
     setDialog(null);
   }, [dialog, renameProject]);
 

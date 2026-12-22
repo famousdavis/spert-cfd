@@ -74,7 +74,7 @@ const keep = () => keepLocalCopy(account.map(({ id, name }) => ({ id, name })), 
 const edit = (id: string, change: (p: Project) => void) => {
   const p = stored(id);
   change(p);
-  void createLocalStorageDriver().saveProject(p);
+  void createLocalStorageDriver().saveProject(p, stored(id));
 };
 const record = (id: string, day: number) =>
   edit(id, (p) => { p.snapshots = [...p.snapshots, ...project('x', 'x', [day]).snapshots]; });
@@ -246,7 +246,7 @@ describe('when and what it tests', () => {
     account.push(project('c2', 'Other', [1]));
     await keep();
     await createLocalStorageDriver().deleteProject('c1');
-    void createLocalStorageDriver().saveProject(project('c1', 'Board', [1, 6]));
+    void createLocalStorageDriver().saveProject(project('c1', 'Board', [1, 6]), project('c1', 'Board', [1]));
     expect(held()).toEqual(['Other{1}', 'unlisted Board{1,6}']);
     await keep();
     expect(held()).toEqual(['Other{1}', 'Board{1}', 'Board (copy){1,6}']);

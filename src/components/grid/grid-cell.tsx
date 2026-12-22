@@ -27,7 +27,11 @@ interface GridCellProps {
  * While focused, displays a local draft and ignores incoming `value` prop
  * changes (focus guard), preventing server-ack snapshots from clobbering
  * keystrokes in cloud mode. Commits to the store via `onChange` on blur,
- * Enter, or unmount (React does not fire blur on unmount).
+ * Enter, or unmount (React does not fire blur on unmount), and only when the
+ * draft differs from the last value the cell took or committed (v0.27.0): a
+ * click in and out, or the blur that Enter causes, gives nothing. An untouched
+ * draft would write its old number over one a collaborator saved meanwhile. The
+ * cloud save queue counts on this: it takes what a field gives as the person's.
  */
 export function GridCell({
   fieldId,
@@ -41,6 +45,8 @@ export function GridCell({
 }: GridCellProps) {
   const [draft, setDraft] = useState(value);
   const isFocusedRef = useRef(false);
+  /** The last value this cell took from `value`, or committed. */
+  const takenRef = useRef(value);
   // Refs for unmount-commit: avoids stale closures in the cleanup return.
   const draftRef = useRef(draft);
   const onChangeRef = useRef(onChange);
@@ -54,6 +60,7 @@ export function GridCell({
   // Focus guard: update draft from prop only when NOT focused.
   useEffect(() => {
     if (!isFocusedRef.current) {
+      takenRef.current = value;
       setDraft(value);
     }
   }, [value]);
@@ -62,7 +69,7 @@ export function GridCell({
   // React does NOT fire blur on unmount (e.g., tab navigation away from DataGrid).
   useEffect(() => {
     return () => {
-      if (isFocusedRef.current) {
+      if (isFocusedRef.current && draftRef.current !== takenRef.current) {
         onChangeRef.current(draftRef.current);
       }
     };
@@ -73,9 +80,14 @@ export function GridCell({
     e.target.select();
   };
 
-  const handleBlur = () => {
+  /** Commit a draft the person changed; an unchanged one gives way to what arrived meanwhile. */
+  const commit = () => {
+    if (!isFocusedRef.current) return; // Enter has committed it; this is the blur that follows
     isFocusedRef.current = false;
-    onChange(draft);
+    const changed = draft !== takenRef.current;
+    takenRef.current = changed ? draft : value;
+    if (changed) onChange(draft);
+    else setDraft(value);
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -86,8 +98,7 @@ export function GridCell({
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
-      isFocusedRef.current = false;
-      onChange(draft);
+      commit();
       e.currentTarget.blur();
     }
     onKeyDown(e);
@@ -105,7 +116,7 @@ export function GridCell({
         value={draft}
         onChange={handleChange}
         onFocus={handleFocus}
-        onBlur={handleBlur}
+        onBlur={commit}
         onKeyDown={handleKeyDown}
         className={`w-full h-8 px-2 py-1.5 text-[13px] font-mono text-right border-0 outline-none focus:ring-2 focus:ring-inset focus:ring-blue-500 dark:text-gray-100 ${
           isWipViolation

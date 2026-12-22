@@ -32,6 +32,13 @@ type MemberRole = 'owner' | 'editor' | 'viewer';
 // not-owner mode.
 type OwnerStatus = 'loading' | 'owner' | 'not-owner' | 'error';
 
+/**
+ * A failed removal or role change, in words. For a sign-in that could not be
+ * renewed (`auth/…`) the error has only the SDK's, so the fallback stands.
+ */
+const failureText = (err: unknown, fallback: string) =>
+  err instanceof Error && !String((err as { code?: unknown }).code ?? '').startsWith('auth/') ? err.message : fallback;
+
 interface MemberDisplay {
   uid: string;
   role: MemberRole;
@@ -129,7 +136,7 @@ export function SharingModal({ projectId, onClose }: SharingModalProps) {
     setError(null);
     try {
       // Routed through the driver adapter. The driver wraps the
-      // member removal in a runTransaction with three semantic guards
+      // member removal in a transaction with three semantic guards
       // (self-removal, owner-only, owner-not-target — see Lesson 50).
       // Guard failures throw plain Error so `e.message` is a
       // user-meaningful string; intentionally NOT routed through
@@ -137,7 +144,7 @@ export function SharingModal({ projectId, onClose }: SharingModalProps) {
       // FirebaseError codes.
       await driver.removeCollaborator(project.id, targetUid);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to remove member');
+      setError(failureText(e, 'Failed to remove member'));
     }
   }, [removeUid, project, driver]);
 
@@ -152,7 +159,7 @@ export function SharingModal({ projectId, onClose }: SharingModalProps) {
         // back anyone removed since it was read.
         await driver.changeMemberRole(project.id, targetUid, newRole);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to change role');
+        setError(failureText(err, 'Failed to change role'));
       }
     },
     [project, user, driver],

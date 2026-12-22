@@ -5,16 +5,34 @@
 // v0.21.0 (DASH26 R2, P1, P2, P4): each person's tile colour and archive in
 // spertcfd_settings/{uid}.projectPrefs, written by the real driver under the
 // deployed rules, asserted as RAW documents read from the server
-// (getDocFromServer): a write through `stripUndefined`, or `null` for
+// (getDoc): a write through `stripUndefined`, or `null` for
 // `deleteField()`, passes any read through the sanitiser and is caught only
 // here (DASH26 R2 pre-flight, shapes.json).
 import { it, expect, vi, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import React from 'react'
-import { getDocs, query, collection, where, disableNetwork, enableNetwork, onSnapshot, type Firestore } from 'firebase/firestore'
+import { getDocs, query, collection, where, enableNetwork, onSnapshot, type Firestore } from 'firebase/firestore'
 import type { StorageDriver } from '@/lib/storage-driver'
 import type { Project } from '@/types'
 import { client, closeClients, newProject, seedMembers, serverSettings, sleep, track, uniqueId, waitFor } from './helpers'
+
+// The settings are read after the list, and since v0.27.0 the list comes from the
+// server: for the settings' read alone to fail, the connection goes between the two.
+const network = vi.hoisted(() => ({ cutAfterList: null as Firestore | null, refuseSettings: false }))
+vi.mock('firebase/firestore', async (original) => {
+  const real = await original<typeof import('firebase/firestore')>()
+  const getDocsFromServer = async (q: Parameters<typeof real.getDocsFromServer>[0]) => {
+    const list = await real.getDocsFromServer(q)
+    if (network.cutAfterList) await real.disableNetwork(network.cutAfterList)
+    network.cutAfterList = null
+    return list
+  }
+  const getDoc = (ref: Parameters<typeof real.getDoc>[0]) =>
+    (network.refuseSettings && ref.path.startsWith('spertcfd_settings/')
+      ? Promise.reject(Object.assign(new Error('unavailable'), { code: 'unavailable' }))
+      : real.getDoc(ref))
+  return { ...real, getDocsFromServer, getDoc }
+})
 
 let driver: StorageDriver
 vi.mock('@/contexts/storage-context', () => ({
@@ -126,7 +144,7 @@ it('P4, O54: a read that failed is "failed", never "no settings"; at reconnect a
   seed.setProjectPref(p.id, 'archived', true)
   await landed(seed, uid, (x) => !!prefsOf(x))
   const db = client(uid)
-  await disableNetwork(db)
+  network.cutAfterList = db
   const d = createFirestoreDriver(uid, db)
   await d.loadProjectList()
   expect(d.getProjectPrefs()).toEqual({ status: 'failed' })
@@ -142,7 +160,7 @@ it('P4, §7 answer 1: retryProjectPrefs reads it again when no list snapshot com
   const uid = uniqueId('u')
   await asOwner(uid, '', { projectPrefs: { mapValue: { fields: { gone: { mapValue: { fields: { color: { stringValue: 'teal' } } } } } } } })
   const db = client(uid)
-  await disableNetwork(db)
+  network.cutAfterList = db
   const d = createFirestoreDriver(uid, db)
   await d.loadProjectList()
   expect(d.getProjectPrefs()).toEqual({ status: 'failed' })
@@ -152,7 +170,7 @@ it('P4, §7 answer 1: retryProjectPrefs reads it again when no list snapshot com
   expect(d.getProjectPrefs()).toEqual({ status: 'ready', prefs: { gone: { color: 'teal' } } })
 })
 
-it('PR #115 review (Opus-PR115-1 -03): a read that failed while the list came from the cache recovers when the window takes focus, with no list snapshot and no `online` event', async () => {
+it('PR #115 review (Opus-PR115-1 -03): a read that failed recovers by the answer the list hears at reconnect, with no `online` event and nothing done', async () => {
   const uid = uniqueId('u')
   const seed = await ready(uid)
   const p = newProject(uniqueId('p'), 'Seeded')
@@ -163,16 +181,34 @@ it('PR #115 review (Opus-PR115-1 -03): a read that failed while the list came fr
   // Another listener keeps the list in this device's cache, as the app's own list listener does after any online session.
   track(onSnapshot(query(collection(db, PROJECTS_COL), where(`members.${uid}`, 'in', ['owner', 'editor', 'viewer'])), () => {}))
   await sleep(500)
-  await disableNetwork(db)
+  network.cutAfterList = db
   driver = createFirestoreDriver(uid, db)
   const { result } = renderHook(() => useProjectList(), { wrapper: ({ children }: { children: React.ReactNode }) => <ProjectListProvider>{children}</ProjectListProvider> })
   await act(async () => { await sleep(300) })
-  expect(result.current.projects.map((x) => x.name)).toEqual(['Seeded']) // the list, from the cache
+  expect(result.current.projects.map((x) => x.name)).toEqual(['Seeded']) // the list was read
   expect(driver.getProjectPrefs()).toEqual({ status: 'failed' })
+  // Until v0.27.0 an unchanged list brought no snapshot at a reconnect, and with no `online` event nothing read the
+  // settings again (PROBE-4). The list's listener now hears the step from the cache to the server.
   await enableNetwork(db)
+  await act(async () => { await waitFor(() => driver.getProjectPrefs().status === 'ready', 5000) })
+  expect(driver.getProjectPrefs()).toEqual({ status: 'ready', prefs: { [p.id]: { archived: true } } })
+})
+
+it('PR #115 review (Opus-PR115-1 -03): a settings read that failed by itself, the list being heard, recovers when the window takes focus', async () => {
+  const uid = uniqueId('u')
+  const seed = await ready(uid)
+  const p = newProject(uniqueId('p'), 'Seeded')
+  await seed.createProject(p)
+  seed.setProjectPref(p.id, 'archived', true)
+  await landed(seed, uid, (x) => !!prefsOf(x)?.[p.id])
+  network.refuseSettings = true
+  driver = createFirestoreDriver(uid, client(uid))
+  const { result } = renderHook(() => useProjectList(), { wrapper: ({ children }: { children: React.ReactNode }) => <ProjectListProvider>{children}</ProjectListProvider> })
   await act(async () => { await sleep(1500) })
-  // The case the review measured (PROBE-4): the list did not change, so no snapshot retried, and no `online` event came.
-  expect(driver.getProjectPrefs()).toEqual({ status: 'failed' })
+  expect(result.current.projects.map((x) => x.name)).toEqual(['Seeded'])
+  network.refuseSettings = false
+  await act(async () => { await sleep(1500) })
+  expect(driver.getProjectPrefs()).toEqual({ status: 'failed' }) // no list snapshot, no `online` event: nothing asked again
   act(() => { window.dispatchEvent(new Event('focus')) })
   expect(await waitFor(() => driver.getProjectPrefs().status === 'ready', 5000)).toBe(true)
   expect(driver.getProjectPrefs()).toEqual({ status: 'ready', prefs: { [p.id]: { archived: true } } })

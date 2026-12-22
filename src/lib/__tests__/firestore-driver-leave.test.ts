@@ -8,9 +8,10 @@
 //   any other affected key; no updatedAt).
 // - Its own refusals: the owner FIELD (not the role), and a uid that is not
 //   a key of `members`. Neither writes.
-// - Hold-and-release of a save still in its 200 ms timer: dropped when the
-//   Leave is made (and a save queued meanwhile too), put back unchanged when
-//   it is refused (unless a newer save supersedes it).
+// - Unsent edits while the Leave is out: none is sent; dropped when the Leave
+//   is made (an edit given meanwhile too), sent when it is refused (v0.27.0:
+//   from the save queue; what a failed Leave is told and when it is made
+//   without an answer is in firestore-driver-member-transactions.test.ts).
 // The rules' side is on the emulator (emulator-tests/leave-project.test.ts).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -19,16 +20,19 @@ import type { Project } from '@/types';
 const DELETE = { _deleteField: true };
 const mockSetDoc = vi.fn().mockResolvedValue(undefined);
 const mockDoc = vi.fn((_db: unknown, col: string, id: string) => ({ id, path: `${col}/${id}` }));
-const tx = { get: vi.fn(), update: vi.fn() };
+const tx = { get: vi.fn(), update: vi.fn(), set: vi.fn() };
 // What the transaction's read sees, and how its commit ends.
 let stored: { exists: boolean; data?: Record<string, unknown> } = { exists: true, data: {} };
 let commit: () => Promise<void> = () => Promise.resolve();
 // Lets a test act while the transaction is in flight.
 let duringTx: () => void = () => {};
-const mockRunTransaction = vi.fn(async (_db: unknown, fn: (t: typeof tx) => Promise<void>) => {
-  await fn(tx);
+const mockRunTransaction = vi.fn(async (_db: unknown, fn: (t: typeof tx) => Promise<unknown>) => {
+  const leaves = tx.update.mock.calls.length;
+  const result = await fn(tx);
+  if (tx.update.mock.calls.length === leaves) return result; // a save's transaction, not the Leave's
   duringTx();
   await commit();
+  return result;
 });
 
 vi.mock('firebase/firestore', () => ({
@@ -42,6 +46,7 @@ vi.mock('firebase/firestore', () => ({
   getDocFromCache: vi.fn(),
   getDocFromServer: vi.fn(),
   getDocs: vi.fn(),
+  getDocsFromServer: vi.fn(),
   onSnapshot: vi.fn(),
   arrayUnion: vi.fn(),
   arrayRemove: vi.fn(),
@@ -131,85 +136,78 @@ describe('the Leave write', () => {
   });
 });
 
-describe('a save still waiting: hold and release', () => {
-  it('made: the waiting save is dropped (resolved, never written)', async () => {
-    vi.useFakeTimers();
+describe('unsent edits while a Leave is out', () => {
+  const denied = () => Promise.reject(Object.assign(new Error('x'), { code: 'permission-denied' }));
+  const rename = (driver: ReturnType<typeof createFirestoreDriver>, name: string, id = 'p1') =>
+    driver.saveProject({ ...project(name), id }, { ...project(), id });
+  const saves = () => tx.set.mock.calls.map(([ref, data]) => [ref.path, data.name]);
+
+  beforeEach(() => vi.useFakeTimers());
+
+  it('made: a waiting edit is dropped (resolved, never sent)', async () => {
     const driver = createFirestoreDriver(UID, DB);
-    const saved = driver.saveProject(project());
+    const saved = rename(driver, 'Edited');
     await driver.leaveProject('p1');
     await expect(saved).resolves.toBeUndefined();
     await vi.advanceTimersByTimeAsync(1000);
-    expect(mockSetDoc).not.toHaveBeenCalled();
+    expect(saves()).toEqual([]);
   });
 
-  it('made: the save is out of its timer BEFORE the transaction runs', async () => {
-    vi.useFakeTimers();
+  it('while it is out nothing is sent, however long it takes; an edit given meanwhile goes with the Leave too', async () => {
     const driver = createFirestoreDriver(UID, DB);
-    void driver.saveProject(project());
-    let held = true;
-    duringTx = () => {
-      // Even with the debounce long past while the Leave is out, nothing fires.
-      vi.advanceTimersByTime(1000);
-      held = mockSetDoc.mock.calls.length === 0;
-    };
-    await driver.leaveProject('p1');
-    expect(held).toBe(true);
-  });
-
-  it('made: a save queued while the Leave was out is dropped too', async () => {
-    vi.useFakeTimers();
-    const driver = createFirestoreDriver(UID, DB);
-    let later: Promise<void> | undefined;
-    duringTx = () => { later = driver.saveProject(project('Renamed meanwhile')); };
-    await driver.leaveProject('p1');
+    void rename(driver, 'Edited');
+    let land!: () => void;
+    commit = () => new Promise((resolve) => { land = resolve; });
+    const left = driver.leaveProject('p1');
+    await vi.advanceTimersByTimeAsync(5000);
+    const later = rename(driver, 'Renamed meanwhile');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(saves()).toEqual([]);
+    expect(driver.isUnsent!('p1')).toBe(true);
+    land();
+    await left;
     await expect(later).resolves.toBeUndefined();
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(mockSetDoc).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(saves()).toEqual([]);
+    expect(driver.isUnsent!()).toBe(false);
   });
 
-  it('refused: the waiting save goes back in its timer unchanged and is written once', async () => {
-    vi.useFakeTimers();
-    commit = () => Promise.reject(Object.assign(new Error('x'), { code: 'permission-denied' }));
+  it('refused: the waiting edit is sent, once', async () => {
+    commit = denied;
     const driver = createFirestoreDriver(UID, DB);
-    const saved = driver.saveProject(project('Edited'));
+    const saved = rename(driver, 'Edited');
     await expect(driver.leaveProject('p1')).rejects.toBeTruthy();
-    expect(mockSetDoc).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(250);
     await expect(saved).resolves.toBeUndefined();
-    expect(mockSetDoc).toHaveBeenCalledTimes(1);
-    expect(mockSetDoc.mock.calls[0][1]).toMatchObject({ name: 'Edited' });
+    expect(saves()).toEqual([['spertcfd_projects/p1', 'Edited']]);
   });
 
   it('refused by its own check: the same', async () => {
-    vi.useFakeTimers();
     stored.data = { owner: UID, members: { [UID]: 'owner' } };
     const driver = createFirestoreDriver(UID, DB);
-    void driver.saveProject(project('Edited'));
+    void rename(driver, 'Edited');
     await expect(driver.leaveProject('p1')).rejects.toBeInstanceOf(LeaveRefusedError);
     await vi.advanceTimersByTimeAsync(250);
-    expect(mockSetDoc).toHaveBeenCalledTimes(1);
+    expect(saves()).toEqual([['spertcfd_projects/p1', 'Edited']]);
   });
 
-  it('refused, with a newer save queued meanwhile: the newer one is written, once, and the held one settles', async () => {
-    vi.useFakeTimers();
-    commit = () => Promise.reject(Object.assign(new Error('x'), { code: 'unavailable' }));
+  it('refused, with a newer edit given meanwhile: the newer value is sent, once, and both settle', async () => {
+    commit = denied;
     const driver = createFirestoreDriver(UID, DB);
-    const first = driver.saveProject(project('First'));
-    duringTx = () => { void driver.saveProject(project('Newer')); };
+    const first = rename(driver, 'First');
+    let second: Promise<void> | undefined;
+    duringTx = () => { second = rename(driver, 'Newer'); };
     await expect(driver.leaveProject('p1')).rejects.toBeTruthy();
-    await expect(first).resolves.toBeUndefined();
     await vi.advanceTimersByTimeAsync(250);
-    expect(mockSetDoc).toHaveBeenCalledTimes(1);
-    expect(mockSetDoc.mock.calls[0][1]).toMatchObject({ name: 'Newer' });
+    await expect(Promise.all([first, second])).resolves.toEqual([undefined, undefined]);
+    expect(saves()).toEqual([['spertcfd_projects/p1', 'Newer']]);
   });
 
-  it("another project's waiting save is untouched either way", async () => {
-    vi.useFakeTimers();
+  it("another project's waiting edit is sent either way", async () => {
     const driver = createFirestoreDriver(UID, DB);
-    void driver.saveProject({ ...project('Other'), id: 'p2' });
+    void rename(driver, 'Other', 'p2');
     await driver.leaveProject('p1');
     await vi.advanceTimersByTimeAsync(250);
-    expect(mockSetDoc).toHaveBeenCalledTimes(1);
-    expect(mockSetDoc.mock.calls[0][0]).toEqual({ id: 'p2', path: 'spertcfd_projects/p2' });
+    expect(saves()).toEqual([['spertcfd_projects/p2', 'Other']]);
   });
 });

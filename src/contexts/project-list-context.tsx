@@ -39,6 +39,9 @@ import {
   replacedActiveInCloud,
 } from '@/lib/import-utils';
 
+/** A cloud list that could not be read is read again after this long, and when the browser comes back online. */
+const LIST_RETRY_MS = 15_000;
+
 interface ProjectListContextValue {
   projects: ProjectListItem[];
   activeProjectId: string | null;
@@ -106,7 +109,8 @@ interface ProjectListContextValue {
   /** v0.25.7: the ids whose Leave is out, for the tiles' "Leaving…". */
   leavingIds: ReadonlySet<string>;
   switchProject: (id: string) => void;
-  renameProject: (id: string, name: string) => void;
+  /** `from`: the name the person saw when they began; without it, the name listed now. */
+  renameProject: (id: string, name: string, from?: string) => void;
   applyImportMerge: (args: {
     incoming: Project[];
     decisions: ImportDecisions;
@@ -227,18 +231,28 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
     pendingMovesRef.current = [];
   }, [driver]);
 
-  // Load project list from driver on mount
+  // Load the project list when the driver changes. A cloud read that fails is
+  // made again every 15 seconds and when the browser comes back online, with no
+  // click (v0.27.0). Until then nothing stands for the account's list, and
+  // driverLoading stays true: an empty list with Import disabled, never a
+  // writable but stale workspace. Until v0.27.0 the list listener ended the
+  // wait, and it could do so with a list from the SDK's cache.
   useEffect(() => {
     let cancelled = false;
-    let cloudLoadFailed = false;
+    let reading = false;
+    let again: ReturnType<typeof setTimeout> | undefined;
     if (driver.mode === 'cloud') {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional cloud-load gating (C2/M3)
       setDriverLoading(true);
     }
-    (async () => {
+    const load = async () => {
+      if (reading) return;
+      reading = true;
+      clearTimeout(again);
       try {
         const list = await driver.loadProjectList();
         if (cancelled) return;
+        window.removeEventListener('online', load);
 
         // v0.19.0 (DASH26 R20): an empty list stays empty, in both modes; the
         // Projects tab shows its welcome panel, and the sample loads only from
@@ -249,26 +263,27 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
         setProjects(list);
         setActiveProjectId(list.length === 0 ? null : driver.getActiveProjectId());
         setIsLoaded(true);
+        setDriverLoading(false);
       } catch (err) {
-        if (!cancelled) {
-          console.error(
-            'Failed to load project list:',
-            (err as { code?: string }).code ?? 'unknown',
-          );
-          setIsLoaded(true);
-          if (driver.mode === 'cloud') {
-            // C2: Leave driverLoading=true for cloud failures — the user lands on an
-            // empty list with a disabled Import button rather than a writable-but-stale
-            // cloud workspace. Auto-recovery happens via the onProjectListChange
-            // subscription (M3) when connectivity returns, or via sign-out → sign-in.
-            cloudLoadFailed = true;
-          }
-        }
+        if (cancelled) return;
+        console.error(
+          'Failed to load project list:',
+          (err as { code?: string }).code ?? 'unknown',
+        );
+        setIsLoaded(true);
+        if (driver.mode === 'cloud') again = setTimeout(load, LIST_RETRY_MS);
+        else setDriverLoading(false);
       } finally {
-        if (!cancelled && !cloudLoadFailed) setDriverLoading(false);
+        reading = false;
       }
-    })();
-    return () => { cancelled = true; };
+    };
+    if (driver.mode === 'cloud') window.addEventListener('online', load);
+    void load();
+    return () => {
+      cancelled = true;
+      clearTimeout(again);
+      window.removeEventListener('online', load);
+    };
   }, [driver]);
 
   // v0.21.0 (DASH26 §7 answer 1): a failed read of the person's settings is
@@ -299,13 +314,6 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
     if (driver.mode !== 'cloud') return;
     const unsub = driver.onProjectListChange((list) => {
       setProjects(list);
-      // M3: Auto-recover Import button after a cloud-load failure when Firestore
-      // delivers data. In the normal flow driverLoading is already false — this is
-      // a no-op. Gate on list.length > 0 to avoid false recovery if the subscription
-      // fires with a stale empty-cache result before connectivity is restored.
-      if (list.length > 0) {
-        setDriverLoading(false);
-      }
     });
     return unsub;
   }, [driver]);
@@ -524,14 +532,28 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
   );
 
   const renameProject = useCallback(
-    (id: string, name: string) => {
+    (id: string, name: string, from?: string) => {
       const safeName = name.trim();
       if (!safeName || safeName.length > MAX_NAME_LENGTH) return;
 
+      const listed = projects.find((p) => p.id === id);
+      if (driver.renameProject && listed) {
+        // v0.27.0: a change of the name, through the save queue, from the name
+        // the person saw. Given up, the list shows the account's name again.
+        driver.renameProject(id, safeName, from ?? listed.name).catch((err) => {
+          console.error('Failed to save renamed project:', (err as { code?: string }).code ?? 'unknown');
+          driver.loadProjectList().then(
+            (list) => { if (driverRef.current === driver) setProjects(list); },
+            () => {},
+          );
+        });
+        setProjects((prev) => prev.map((p) => (p.id === id ? { ...p, name: safeName } : p)));
+        return;
+      }
       driver.loadProject(id).then((project) => {
         if (!project) return;
         const updated = { ...project, name: safeName };
-        driver.saveProject(updated).catch((err) => {
+        driver.saveProject(updated, project).catch((err) => {
           console.error('Failed to save renamed project:', (err as { code?: string }).code ?? 'unknown');
         });
         setProjects((prev) =>
@@ -541,7 +563,7 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
         console.error('Failed to load project for rename:', (err as { code?: string }).code ?? 'unknown');
       });
     },
-    [driver]
+    [driver, projects]
   );
 
   const applyImportMerge = useCallback(
@@ -570,9 +592,7 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
       setProjects((prev) => buildNewProjectList(prev, result));
 
       // Local-mode active-project replace → bump the reload key.
-      // Cloud mode hands the open copy the import instead: a reload there
-      // would race the 200ms saveProject debounce, and the doc listener
-      // never hears this device's own save.
+      // Cloud mode hands the open copy the import instead.
       if (shouldIncrementProjectKey(driver.mode, activeProjectId, result.replaced)) {
         setProjectUpdateKey((k) => k + 1);
       }
@@ -583,13 +603,14 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
         setImportedActiveProject({ ...importedActive });
       }
 
-      // ── Replace writes: fire-and-forget (debounced 200ms cloud) ────
-      // saveProject uses Firestore merge:true → owner/members preserved
-      // and existing _changeLog stays (buildSavePayload excludes it).
+      // ── Replace writes: fire-and-forget ────────────────────────────
+      // Cloud: the file takes the place of the whole project, whether or not it
+      // is open here, and of what this page had not sent of it (v0.27.0). The
+      // owner, members and change log stay.
       for (const p of result.replaced) {
-        driver.saveProject(p).catch((err) => {
+        (driver.replaceProject ? driver.replaceProject(p) : driver.saveProject(p, p)).catch((err) => {
           console.error(
-            'applyImportMerge: saveProject failed',
+            'applyImportMerge: replace failed',
             p.id,
             (err as { code?: string }).code ?? 'unknown',
           );

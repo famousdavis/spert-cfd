@@ -60,7 +60,7 @@ it('a rename saved on another device shows in the project open here', async () =
 
   // The same user on a second device: its own client, its own driver.
   const otherDevice = createFirestoreDriver(uid, client(uid))
-  await otherDevice.saveProject({ ...p, name: 'Renamed elsewhere' })
+  await otherDevice.saveProject({ ...p, name: 'Renamed elsewhere' }, p)
 
   expect(await settleUntil(() => result.current.active.project?.name === 'Renamed elsewhere')).toBe(true)
   unmount()

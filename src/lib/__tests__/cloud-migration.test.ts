@@ -72,7 +72,7 @@ function createMockDriver(projects: Project[]): StorageDriver {
     onProjectListChange: () => () => {},
     exportProject: (p) => JSON.stringify(p),
     importProject: () => null,
-    flush: () => {},
+    flush: async () => {},
     cancelPendingSaves: () => {},
     removeCollaborator: async () => {},
     changeMemberRole: async () => {},
@@ -199,7 +199,7 @@ describe('clearUploadedProjects', () => {
     const local = createLocalStorageDriver();
     for (const id of ['landed', 'changed', 'skipped', 'unread', 'gone']) await local.createProject(sampleProject(id, id));
     const readAs = new Map(['landed', 'changed', 'skipped', 'gone'].map((id) => [id, readProjectText(id)!]));
-    await local.saveProject({ ...sampleProject('changed', 'changed'), name: 'changed since' });
+    await local.saveProject({ ...sampleProject('changed', 'changed'), name: 'changed since' }, sampleProject('changed', 'changed'));
     await local.deleteProject('gone');
     await local.createProject(sampleProject('new', 'made since'));
 

@@ -71,7 +71,23 @@ vi.mock('firebase/firestore', () => ({
   arrayRemove: (...v: unknown[]) => ({ _arrayRemove: v }),
   deleteField: () => ({ _deleteField: true }),
   serverTimestamp: () => ({ _serverTimestamp: true }),
-  runTransaction: async () => {},
+  // A save (v0.27.0): it reads, and its write lands when it commits.
+  runTransaction: async (_db: unknown, fn: (tx: unknown) => Promise<unknown>) => {
+    const sets: Array<[Ref, Data]> = [];
+    const result = await fn({
+      get: async (ref: Ref) => {
+        const data = server.get(ref.path);
+        if (data === undefined) throw denied();
+        return snapOf(ref, data);
+      },
+      set: (ref: Ref, data: Data) => { sets.push([ref, data]); },
+    });
+    for (const [ref, data] of sets) {
+      projectWrites.push(ref.path);
+      server.set(ref.path, { ...server.get(ref.path), ...data });
+    }
+    return result;
+  },
   deleteDoc: async () => {},
   getDoc: async (ref: Ref) => {
     if (ref.col === 'users') {
@@ -82,20 +98,22 @@ vi.mock('firebase/firestore', () => ({
     if (data === undefined && ref.col === PROJECTS) throw denied();
     return snapOf(ref, data);
   },
-  getDocFromCache: async () => {
-    throw Object.assign(new Error('Failed to get document from cache.'), { code: 'unavailable' });
+  getDocFromServer: async (ref: Ref) => {
+    const data = server.get(ref.path);
+    if (data === undefined && ref.col === PROJECTS) throw denied();
+    return snapOf(ref, data);
   },
-  getDocs: async (q: { uid: string }) => {
+  getDocsFromServer: async (q: { uid: string }) => {
     listReads++;
     const docs = [...server.entries()]
       .filter(([path, d]) => path.startsWith(PROJECTS + '/') && (d.members as Data)?.[q.uid])
       .map(([path, d]) => ({ id: path.split('/')[1], data: () => d }));
     return { forEach: (cb: (d: unknown) => void) => docs.forEach(cb) };
   },
-  setDoc: async (ref: Ref, data: Data, opts?: unknown) => {
+  setDoc: async (ref: Ref, data: Data) => {
     if (ref.col !== PROJECTS) return;
     projectWrites.push(ref.path);
-    server.set(ref.path, opts === undefined ? data : { ...server.get(ref.path), ...data });
+    server.set(ref.path, data); // a create
   },
   onSnapshot: () => () => {},
 }));

@@ -86,6 +86,25 @@ export type MoveOutcome =
   | { kind: 'unread' }
   | { kind: 'failed' };
 
+/** Changes that were not saved: `what` names them, for the record; the person is told in one line, without them. */
+export interface SaveLost {
+  id: string;
+  what: string[];
+  code: string;
+}
+
+/** What an ending did with the unsent work: the ids of the projects kept in this browser, and of those storage refused. */
+export interface EndedSession {
+  held: string[];
+  notHeld: string[];
+}
+
+/** What the account does not have: projects, which can be held, and anything else (colour, archive, order, a Delete, a Leave), which cannot. */
+export interface UnsentWork {
+  projects: string[];
+  others: boolean;
+}
+
 export interface StorageDriver {
   /** Current storage mode. */
   readonly mode: StorageMode;
@@ -119,11 +138,46 @@ export interface StorageDriver {
   createProject(project: Project, placement?: ProjectPlacement): Promise<void>;
 
   /**
-   * Save an existing project (data fields only).
-   * In cloud mode, uses merge:true and NEVER touches owner/members.
-   * May be debounced internally (200ms cloud; local saves are synchronous).
+   * Save an edit of a project (never its owner or members).
+   *
+   * `from` is the object `project` was made of: what was on the person's screen
+   * when they edited. In cloud mode what differs between the two IS the person's
+   * change, and the only thing written (v0.27.0): never pass a newer copy. Sent
+   * 200 ms after the last edit; settles when the change is on the account or was
+   * judged there, and rejects when it is given up. Local saves are synchronous
+   * and ignore `from`.
+   *
+   * `filled`: a day new in `project` came from Add Row, and its counts are the
+   * page's (copied from the day before), not the person's.
    */
-  saveProject(project: Project): Promise<void>;
+  saveProject(project: Project, from: Project, how?: { filled?: boolean }): Promise<void>;
+
+  // Cloud only, from here to `dispose` (v0.27.0): this browser's saves are
+  // synchronous, so nothing of theirs is ever unsent.
+
+  /** Rename through the save queue; `from` is the name the person saw. Rejects when it is given up. */
+  renameProject?(id: string, name: string, from: string): Promise<void>;
+
+  /** An import's Replace: the file takes the place of the whole project, and of what this page had not sent of it. */
+  replaceProject?(file: Project): Promise<void>;
+
+  /** Told, once, of changes that were not saved. */
+  onSaveLost?(callback: (e: SaveLost) => void): () => void;
+
+  /** Whether this project has work the account does not have; without an id, whether anything at all is unsent. */
+  isUnsent?(id?: string): boolean;
+
+  /** The same, told apart: what an ending can keep, and what it cannot. */
+  unsentWork?(): UnsentWork;
+
+  /** At `pagehide`: keep unsent work in this browser. Synchronous, sends nothing, never throws. Returns how many were kept. */
+  closeHold?(): number;
+
+  /** An ending: `keep` holds the unsent work; `anyway` drops it, and the holds this driver wrote. Then the driver is stopped for good. */
+  endSession?(how: 'keep' | 'anyway'): EndedSession;
+
+  /** Stop the listeners. The save queue goes on until `endSession`. */
+  dispose?(): void;
 
   /** Delete a project by ID. */
   deleteProject(id: string): Promise<void>;
@@ -224,14 +278,16 @@ export interface StorageDriver {
 
   // ── Lifecycle ─────────────────────────────────────────
 
-  /** Flush any pending debounced writes immediately. */
-  flush(): void;
+  /**
+   * Send now what waits. Settles when nothing is unsent, or when the driver is
+   * stopped (cloud: offline it waits, so an ending gives it a limit of its own);
+   * never rejects. Local: nothing ever waits.
+   */
+  flush(): Promise<void>;
 
   /**
-   * Discard all pending debounced writes without firing them.
-   * Use on sign-out to avoid writing with revoked credentials.
-   * Contrast with flush(), which fires pending writes; use flush() on
-   * beforeunload.
+   * Drop all unsent work without sending it, and (cloud) stop the driver for
+   * good. For an ending that keeps the work, see `endSession`.
    */
   cancelPendingSaves(): void;
 

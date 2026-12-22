@@ -120,4 +120,16 @@ describe('the removal confirmation names the member', () => {
     expect(removeCollaborator).toHaveBeenCalledWith('p1', NAMED);
     expect(removeCollaborator).toHaveBeenCalledTimes(1);
   });
+
+  // ACCT26 (U2): offline with the sign-in run out, the SDK's words are "Firebase: Error (auth/network-request-failed).".
+  it.each([
+    ['auth/network-request-failed', 'Firebase: Error (auth/network-request-failed).', 'Failed to remove member'],
+    ['unavailable', 'Failed to get document because the client is offline.', 'Failed to get document because the client is offline.'],
+    [undefined, 'Only the project owner can remove members.', 'Only the project owner can remove members.'],
+  ])('a failed removal (%s) says so in the window', async (code, message, shown) => {
+    removeCollaborator.mockRejectedValueOnce(Object.assign(new Error(message), { code }));
+    const dialog = await openRemove('Alice Smith');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    expect(await screen.findByText(shown)).toBeTruthy();
+  });
 });

@@ -36,12 +36,12 @@ afterEach(closeClients)
 describe('a shared project, by role', () => {
   it('a viewer cannot save an edit', async () => {
     const edited = { ...shared, snapshots: [{ date: '2026-01-05', counts: { backlog: 3 } }] }
-    expect(await outcome(viewer.saveProject(edited))).toBe('rejected:permission-denied')
+    expect(await outcome(viewer.saveProject(edited, shared))).toBe('rejected:permission-denied')
     expect((await owner.loadProject(shared.id))?.snapshots).toEqual([])
   })
 
   it('a viewer cannot rename it', async () => {
-    expect(await outcome(viewer.saveProject({ ...shared, name: 'Viewer rename' }))).toBe('rejected:permission-denied')
+    expect(await outcome(viewer.saveProject({ ...shared, name: 'Viewer rename' }, shared))).toBe('rejected:permission-denied')
     expect((await owner.loadProject(shared.id))?.name).toBe('Shared')
   })
 
@@ -51,7 +51,7 @@ describe('a shared project, by role', () => {
   })
 
   it('an editor can save an edit', async () => {
-    expect(await outcome(editor.saveProject({ ...shared, name: 'Editor rename' }))).toBe('resolved')
+    expect(await outcome(editor.saveProject({ ...shared, name: 'Editor rename' }, shared))).toBe('resolved')
     expect((await owner.loadProject(shared.id))?.name).toBe('Editor rename')
   })
 

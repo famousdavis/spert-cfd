@@ -13,12 +13,11 @@ import type { StorageDriver } from '@/lib/storage-driver';
 //
 // The server model is what the emulator measured against the landing-page
 // rules (QC26 Q01): a project doc exists only once its create has LANDED; a
-// get or a listen on a doc the server does not hold is denied
+// get or a listen on a doc the server does not hold is denied, inside a
+// transaction too
 // (`isCfdMember(resource.data)` with resource null), and the denial arrives
 // one round trip later. getDoc and onSnapshot on one doc failed together in
 // 10/10 emulator trials, because the SDK serves both from one watch target.
-// The local cache holds a pending create, and any save queued behind it, from
-// the moment it is written (getDocFromCache: 10/10 online and offline).
 
 const UID = 'uid-alice';
 const PROJECTS = 'spertcfd_projects';
@@ -26,14 +25,14 @@ const RTT_MS = 20;
 
 type Data = Record<string, unknown>;
 type Ref = { path: string; id: string; col: string };
-type PendingCreate = { path: string; data: Data; view: Data; resolve: () => void; reject: (e: unknown) => void };
+type PendingCreate = { path: string; data: Data; resolve: () => void; reject: (e: unknown) => void };
 
 let server: Map<string, Data>;
 let landInstantly: boolean;
 let rejectCreates: boolean;
 let rejectOrderAppend: boolean;
 let pendingCreates: PendingCreate[];
-let writes: Array<{ path: string; merge: boolean }>;
+let saves: string[];
 
 const denied = () => Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' });
 const later = (fn: () => void) => setTimeout(fn, RTT_MS);
@@ -48,6 +47,16 @@ function isProjectDoc(ref: Ref) {
   return ref.col === PROJECTS;
 }
 
+function read(ref: Ref) {
+  const data = server.get(ref.path);
+  return new Promise((resolve, reject) => later(() => {
+    // Settings doc: owner-only rule without a resource reference — a
+    // missing doc reads as not-exists. Project doc: missing means denied.
+    if (data === undefined && isProjectDoc(ref)) reject(denied());
+    else resolve(docSnap(ref, data));
+  }));
+}
+
 vi.mock('firebase/firestore', () => ({
   doc: (_db: unknown, col: string, id: string): Ref => ({ path: `${col}/${id}`, id, col }),
   collection: (_db: unknown, col: string) => ({ col }),
@@ -56,48 +65,31 @@ vi.mock('firebase/firestore', () => ({
   arrayUnion: (...v: unknown[]) => ({ _arrayUnion: v }),
   arrayRemove: (...v: unknown[]) => ({ _arrayRemove: v }),
   deleteField: () => ({ _deleteField: true }),
-  runTransaction: vi.fn(),
+  // A save (v0.27.0): it reads, and its writes land together when it commits.
+  runTransaction: async (_db: unknown, fn: (tx: unknown) => Promise<unknown>) => {
+    const sets: Array<[Ref, Data]> = [];
+    const result = await fn({ get: read, set: (ref: Ref, data: Data) => { sets.push([ref, data]); } });
+    for (const [ref, data] of sets) {
+      saves.push(ref.path);
+      server.set(ref.path, { ...server.get(ref.path), ...data });
+    }
+    return result;
+  },
   deleteDoc: vi.fn(async () => {}),
-  getDocs: async () => {
+  getDocsFromServer: async () => {
     const docs = [...server.entries()]
       .filter(([path, d]) => path.startsWith(PROJECTS + '/') && (d.members as Data)?.[UID])
       .map(([path, d]) => ({ id: path.split('/')[1], data: () => d }));
     return { forEach: (cb: (d: unknown) => void) => docs.forEach(cb) };
   },
-  getDoc: (ref: Ref) => {
-    const data = server.get(ref.path);
-    return new Promise((resolve, reject) => later(() => {
-      // Settings doc: owner-only rule without a resource reference — a
-      // missing doc reads as not-exists. Project doc: missing means denied.
-      if (data === undefined && isProjectDoc(ref)) reject(denied());
-      else resolve(docSnap(ref, data));
-    }));
-  },
-  getDocFromCache: (ref: Ref) => {
-    const pending = pendingCreates.find((p) => p.path === ref.path);
-    if (pending) return Promise.resolve(docSnap(ref, pending.view, true));
-    const landed = server.get(ref.path);
-    return landed
-      ? Promise.resolve(docSnap(ref, landed))
-      : Promise.reject(Object.assign(new Error('Failed to get document from cache.'), { code: 'unavailable' }));
-  },
-  setDoc: (ref: Ref, data: Data, opts?: unknown) => {
-    writes.push({ path: ref.path, merge: opts !== undefined });
+  getDoc: read,
+  getDocFromServer: read,
+  setDoc: (ref: Ref, data: Data) => {
     // spertcfd_settings/{uid}: the projectOrder append, written after the project lands.
     if (!isProjectDoc(ref)) return rejectOrderAppend ? Promise.reject(denied()) : Promise.resolve();
-    if (opts !== undefined) {
-      // A save: the SDK commits one client's writes in order, so a save
-      // queued behind a pending create lands after it (measured on the
-      // emulator), and the local cache shows it at once.
-      const ahead = pendingCreates.find((p) => p.path === ref.path);
-      const apply = () => { server.set(ref.path, { ...server.get(ref.path), ...data }); };
-      if (!ahead) return Promise.resolve().then(apply);
-      ahead.view = { ...ahead.view, ...data };
-      return new Promise<void>((resolve) => { const r = ahead.resolve; ahead.resolve = () => { r(); apply(); resolve(); }; });
-    }
     if (landInstantly) { server.set(ref.path, data); return Promise.resolve(); }
     return new Promise<void>((resolve, reject) => {
-      pendingCreates.push({ path: ref.path, data, view: data, resolve, reject });
+      pendingCreates.push({ path: ref.path, data, resolve, reject });
     });
   },
   onSnapshot: (ref: Ref | { _query: true }, next: (s: unknown) => void, error: (e: unknown) => void) => {
@@ -181,7 +173,7 @@ beforeEach(() => {
   rejectCreates = false;
   rejectOrderAppend = false;
   pendingCreates = [];
-  writes = [];
+  saves = [];
   localStorage.setItem('spertcfd-active-project', 'A');
   driver = createFirestoreDriver(UID, {} as Parameters<typeof createFirestoreDriver>[1]);
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -237,10 +229,12 @@ describe('cloud mode: a project you just created can be opened (QC26 Q01)', () =
     await act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); });
     const { list, active } = result.current;
     if (active.project) expect.soft(active.project.id).toBe(list.activeProjectId);
-    writes = [];
-    act(() => { result.current.active.updateWorkflow([]); });
+    act(() => { result.current.active.updateSettings({ showWipWarnings: false }); });
     await settle(15); // past the 200 ms save debounce
-    const saves = writes.filter((w) => w.merge).map((w) => w.path);
+    expect(saves).toEqual([]); // nothing goes before the create has landed (v0.27.0)
+    act(() => { land(); });
+    await settle(15);
+    expect(saves).toHaveLength(1);
     for (const path of saves) expect.soft(path).toBe(`${PROJECTS}/${result.current.list.activeProjectId}`);
   });
 

@@ -44,6 +44,10 @@ export function StateRow({
   const [isColorPickerOpen, setIsColorPickerOpen] = useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
+  // The last value each field took or committed (v0.27.0): a field gives a value
+  // only when its draft differs from it, as a grid cell does.
+  const takenNameRef = useRef(state.name);
+  const takenWipRef = useRef<number | ''>(state.wipLimit ?? '');
 
   // WIP limit draft buffer (A3 fix).
   // '' is the "no limit" sentinel: maps to undefined on commit.
@@ -61,6 +65,7 @@ export function StateRow({
   // Focus guard: sync draft from prop only when not focused.
   useEffect(() => {
     if (!isWipFocusedRef.current) {
+      takenWipRef.current = state.wipLimit ?? '';
       setDraftWip(state.wipLimit ?? '');
     }
   }, [state.wipLimit]);
@@ -68,7 +73,7 @@ export function StateRow({
   // Unmount-commit: WorkflowEditor unmounts StateRow when switching Edit→View.
   useEffect(() => {
     return () => {
-      if (isWipFocusedRef.current) {
+      if (isWipFocusedRef.current && draftWipRef.current !== takenWipRef.current) {
         const val = typeof draftWipRef.current === 'number' ? draftWipRef.current : undefined;
         onSetWipLimitRef.current(val);
       }
@@ -76,7 +81,14 @@ export function StateRow({
   }, []);
 
   const commitWip = () => {
+    if (!isWipFocusedRef.current) return; // Enter has committed it; this is the blur that follows
     isWipFocusedRef.current = false;
+    if (draftWip === takenWipRef.current) {
+      takenWipRef.current = state.wipLimit ?? '';
+      setDraftWip(takenWipRef.current);
+      return;
+    }
+    takenWipRef.current = draftWip;
     // '' maps to undefined (no WIP limit); positive number maps to that limit.
     const val = typeof draftWip === 'number' ? draftWip : undefined;
     onSetWipLimit(val);
@@ -91,7 +103,8 @@ export function StateRow({
 
   const commitName = () => {
     const trimmed = draftName.trim();
-    if (trimmed && trimmed !== state.name) {
+    if (trimmed && trimmed !== takenNameRef.current) {
+      takenNameRef.current = trimmed;
       onRename(trimmed);
     } else {
       setDraftName(state.name);
@@ -174,6 +187,7 @@ export function StateRow({
         ) : (
           <button
             onClick={() => {
+              takenNameRef.current = state.name;
               setDraftName(state.name);
               setIsEditingName(true);
             }}
