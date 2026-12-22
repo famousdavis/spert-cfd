@@ -6,11 +6,20 @@
  * One load of the whole page, `AppShell` with its real contexts, over `fake-suite`. A test calls the mocks itself
  * (they are hoisted): the three `page-load.ts` names, and
  *
- *   vi.mock('next/navigation', () => ({ usePathname: () => '/', useRouter: () => ({ push: () => {}, replace: () => {} }), useSearchParams: () => new URLSearchParams() }))
+ *   vi.mock('next/navigation', async () => (await import('@/lib/account/__tests__/load-app')).navigation)
  */
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { vi } from 'vitest';
 import { settle, world } from './fake-suite';
+
+// The first load of a file imports the whole app: 3 s alone, more beside other files. A test that ran out of time
+// would go on underneath the next one, and fail it too.
+vi.setConfig({ testTimeout: 30_000 });
+
+const router = { push: () => {}, replace: () => {} };
+const noQuery = new URLSearchParams();
+/** `next/navigation` at "/". As Next's own, each hook answers with the same object at every render. */
+export const navigation = { usePathname: () => '/', useRouter: () => router, useSearchParams: () => noQuery };
 
 /** Several short scopes: React holds the renders of one `act` until it ends, so one long one would run no effect. */
 export async function pageSettles(): Promise<void> {

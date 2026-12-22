@@ -46,12 +46,13 @@ export function AccountModal({ title, onClose, busy = false, returnFocus = false
   useScrollLock();
   useTabTrap(panelRef);
 
-  // At each opening, and when the dialog's view changes under it.
-  useEffect(() => { titleRef.current?.focus(); }, [title]);
+  // Before the next effect: it notes what had focus until now.
   useEffect(() => {
     const before = returnFocus ? (document.activeElement as HTMLElement | null) : null;
     return () => (before?.isConnected ? before : document.querySelector<HTMLElement>('[data-sf="chip"]'))?.focus();
   }, [returnFocus]);
+  // At each opening, and when the dialog's view changes under it.
+  useEffect(() => { titleRef.current?.focus(); }, [title]);
 
   return createPortal(
     <div

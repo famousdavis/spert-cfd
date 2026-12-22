@@ -12,7 +12,7 @@ import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 vi.mock('firebase/firestore', async () => (await import('@/lib/account/__tests__/fake-suite')).firestore);
 vi.mock('firebase/auth', async () => (await import('@/lib/account/__tests__/fake-suite')).authModule);
 vi.mock('@/lib/firebase', async () => (await import('@/lib/account/__tests__/fake-suite')).firebaseLib());
-vi.mock('next/navigation', () => ({ usePathname: () => '/', useRouter: () => ({ push: () => {}, replace: () => {} }), useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', async () => (await import('@/lib/account/__tests__/load-app')).navigation);
 
 import { newWorld, person, world } from '@/lib/account/__tests__/fake-suite';
 import { button, click, loadApp, pageSettles, tiles } from '@/lib/account/__tests__/load-app';

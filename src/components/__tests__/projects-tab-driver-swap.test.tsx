@@ -15,7 +15,7 @@ const h = vi.hoisted(() => ({ whose: (): string => '', panels: [] as string[] })
 vi.mock('firebase/firestore', async () => (await import('@/lib/account/__tests__/fake-suite')).firestore);
 vi.mock('firebase/auth', async () => (await import('@/lib/account/__tests__/fake-suite')).authModule);
 vi.mock('@/lib/firebase', async () => (await import('@/lib/account/__tests__/fake-suite')).firebaseLib());
-vi.mock('next/navigation', () => ({ usePathname: () => '/', useRouter: () => ({ push: () => {}, replace: () => {} }), useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', async () => (await import('@/lib/account/__tests__/load-app')).navigation);
 vi.mock('../projects-empty-state', async (real) => {
   const { ProjectsEmptyState, ...rest } = await real<typeof import('../projects-empty-state')>();
   const Recorded = (props: Parameters<typeof ProjectsEmptyState>[0]) => {

@@ -10,7 +10,7 @@ const FOCUSABLE =
 /** Tab and Shift+Tab wrap at the dialog's ends; from outside it, they bring focus back in. */
 function wrapTab(e: KeyboardEvent, root: HTMLElement) {
   const items = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE));
-  if (items.length === 0) return;
+  if (items.length === 0) return e.preventDefault(); // all of it is busy
   const active = document.activeElement as HTMLElement | null;
   const at = active ? items.indexOf(active) : -1;
   if (e.shiftKey && at <= 0) {
