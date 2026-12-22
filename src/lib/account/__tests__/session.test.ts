@@ -5,7 +5,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APP_VERSION } from '@/lib/constants';
-import { firestore, newWorld, person, settle, world } from './fake-suite';
+import { authModule, coded, firestore, newWorld, person, settle, world } from './fake-suite';
 import { aProject, accept, everything, loadPage, putInAccount, putInBrowser, type PageLoad } from './page-load';
 
 vi.mock('firebase/firestore', async () => (await import('./fake-suite')).firestore);
@@ -152,6 +152,22 @@ describe('signing in here', () => {
     expect(page.getSession()).toMatchObject({
       status: 'signedOut', signingIn: null, signInFailure: { code: 'auth/popup-blocked', provider: 'microsoft' },
     });
+  });
+
+  it('a window still open when another tab signs the person in, and then closed: nothing failed, nothing is taken back', async () => {
+    const page = await loadPage();
+    accept();
+    let close = (_: Error) => {};
+    vi.mocked(authModule.signInWithPopup).mockImplementationOnce(() => new Promise((_, reject) => { close = reject; }));
+    const here = page.signIn('microsoft');
+    world().report(person('u1'));
+    await settle();
+    expect(page.getSession()).toMatchObject({ status: 'signedIn', signingIn: 'microsoft' });
+    close(coded('auth/popup-closed-by-user'));
+    await here;
+    expect(page.getSession()).toMatchObject({ status: 'signedIn', signingIn: null, signInFailure: null });
+    expect(localStorage.getItem(ACCEPTED)).toBe(TERMS);
+    expect(page.names()).toEqual(['One’s']);
   });
 });
 

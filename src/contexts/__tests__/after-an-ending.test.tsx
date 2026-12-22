@@ -79,6 +79,21 @@ describe('an import the account has not answered', () => {
   });
 });
 
+describe('a list of projects the account has not answered', () => {
+  it('then an ending elsewhere: this browser\'s projects are shown, and never that the account can\'t be reached', async () => {
+    await loadApp();
+    world().holds = (what) => what === 'list';
+    await enter('u1');
+    expect(tiles()).toEqual([]);
+    act(() => world().report(null));
+    await pageSettles();
+    world().release();
+    await pageSettles();
+    expect(tiles()).toEqual(['Goes']);
+    expect(main()).not.toContain('Couldn\'t reach your account.');
+  });
+});
+
 describe('a Leave the account has not answered', () => {
   it('then an ending elsewhere: signed in again, the project says nothing of it, and can be left', async () => {
     await loadApp();

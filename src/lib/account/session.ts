@@ -269,6 +269,7 @@ export async function signIn(provider: Provider): Promise<void> {
   try {
     await signInWithPopup(auth, chosen);
   } catch (err) {
+    if (getSession().status !== 'signedOut') return; // signed in meanwhile, in another tab: nothing failed
     forgetAcceptance(); // the next person to sign in here is asked for the Terms
     patchSession({ signInFailure: { code: codeOf(err), provider } });
   } finally {

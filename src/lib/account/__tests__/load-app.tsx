@@ -13,8 +13,8 @@ import { vi } from 'vitest';
 import { settle, world } from './fake-suite';
 
 // The first load of a file imports the whole app: 3 s alone, more beside other files. A test that ran out of time
-// would go on underneath the next one, and fail it too.
-vi.setConfig({ testTimeout: 30_000 });
+// would go on underneath the next one, and fail it too. A `beforeEach` that loads the page needs as long.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
 const router = { push: () => {}, replace: () => {} };
 const noQuery = new URLSearchParams();

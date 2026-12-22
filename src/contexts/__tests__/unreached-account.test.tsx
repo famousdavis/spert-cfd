@@ -106,6 +106,21 @@ describe('the list has come', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Second');
   });
 
+  it('a project slow to answer, and another opened meanwhile: the late answer is never shown in its place', async () => {
+    putInAccount('u1', aProject('c2', 'Second'));
+    await loadApp();
+    world().holds = (what) => what === 'get spertcfd_projects/c1';
+    await click('Open CFD for Theirs');
+    expect(world().waiting.map((w) => w.what)).toEqual(['get spertcfd_projects/c1']);
+    await click('Projects');
+    await click('Open CFD for Second');
+    const title = () => screen.getByRole('heading', { level: 1 }).textContent;
+    expect(title()).toBe('Second');
+    act(() => world().release());
+    await pageSettles();
+    expect(title()).toBe('Second');
+  });
+
   it.each(['permission-denied', 'refused by the rules: not a member any more'])('a refusal is not the connection (%s)', async (how) => {
     await loadApp();
     if (how === 'permission-denied') world().fails = (what) => (what === 'get spertcfd_projects/c1' ? how : undefined);
