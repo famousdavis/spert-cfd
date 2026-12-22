@@ -12,6 +12,7 @@
  */
 import { vi } from 'vitest';
 import type { Project } from '@/types';
+import { APP_VERSION } from '@/lib/constants';
 import type { ProjectListItem } from '@/lib/storage-driver';
 import { settle, world } from './fake-suite';
 
@@ -67,6 +68,7 @@ export type PageLoad = Awaited<ReturnType<typeof loadPage>>;
 
 // ── What a browser holds ───────────────────────────────
 
+/** Stamped by this release: the app stamps an older one at its first read, signed in or not (`migrations.ts`). */
 export const aProject = (id: string, name = id, more: Partial<Project> = {}): Project => ({
   id, name, createdAt: new Date(Date.UTC(2026, 0, 1) + [...id].reduce((n, c) => n * 31 + c.charCodeAt(0), 7) % 1e9).toISOString(), updatedAt: '2026-01-02T00:00:00.000Z',
   workflow: [
@@ -75,13 +77,13 @@ export const aProject = (id: string, name = id, more: Partial<Project> = {}): Pr
   ],
   snapshots: [{ date: '2026-01-05', counts: { s1: 3, s2: 1 } }],
   settings: { gridSortNewestFirst: true, showWipWarnings: true, metricsPeriod: { kind: 'all' } },
-  _version: '0.26.1',
+  _version: APP_VERSION,
   ...more,
 }) as Project;
 
 /** This browser's own projects, stored as the app stores them. */
 export function putInBrowser(...projects: Project[]): void {
-  const index = JSON.parse(localStorage.getItem('cfd-lab') ?? '{"version":"0.26.1","activeProjectId":null,"projectIds":[]}');
+  const index = JSON.parse(localStorage.getItem('cfd-lab') ?? JSON.stringify({ version: APP_VERSION, activeProjectId: null, projectIds: [] }));
   for (const p of projects) {
     localStorage.setItem(`cfd-lab-project-${p.id}`, JSON.stringify(p));
     if (!index.projectIds.includes(p.id)) index.projectIds.push(p.id);

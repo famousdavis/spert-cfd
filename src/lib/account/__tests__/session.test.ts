@@ -4,6 +4,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { APP_VERSION } from '@/lib/constants';
 import { firestore, newWorld, person, settle, world } from './fake-suite';
 import { aProject, accept, everything, loadPage, putInAccount, putInBrowser, type PageLoad } from './page-load';
 
@@ -799,6 +800,17 @@ it('a save refused for good is said once, and a driver whose session ended says 
   await new Promise((r) => { setTimeout(r, 300); });
   await settle();
   expect(page.getSession().saveLost).toBe(true);
+});
+
+it("projects of the release before, through a sign-in and a sign-out: only the app's own version stamp changes [T2]", async () => {
+  localStorage.clear();
+  putInBrowser(aProject('b1', 'Browser one', { _version: '0.26.1' }), aProject('b2', 'Browser two', { _version: '0.26.1' }));
+  localStorage.setItem('cfd-lab', JSON.stringify({ ...JSON.parse(localStorage.getItem('cfd-lab')!), version: '0.26.1' }));
+  const own = () => Object.entries(everything()).filter(([k]) => k.startsWith('cfd-lab'));
+  const before = own();
+  const page = await signedIn();
+  await page.signOutByChoice();
+  expect(own().map(([k, v]) => [k, v.replace(`ersion":"${APP_VERSION}"`, 'ersion":"0.26.1"')])).toEqual(before);
 });
 
 it('in, out, in, out, and a restore change nothing this browser owns [T2], and leave no account id behind [T3]', async () => {

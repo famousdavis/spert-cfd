@@ -2,6 +2,14 @@
 
 All notable changes to SPERT® CFD are documented here.
 
+## v0.27.0 - Your account when you're signed in, this browser when you're not (December 22, 2026)
+
+- Signing in now shows your account's projects, and signing out shows the projects saved in this browser. There is no separate storage choice. Apart from your own Delete, a project leaves this browser only when you move it to your account, and only once it is safely there.
+- To put projects from this browser into your account, choose Review… in the Account window and tick the ones to move. Each arrives as a new project. You can keep a copy here.
+- When two people change the same project at the same time, both changes are now kept, once everyone editing it has reloaded SPERT® CFD. If both change the same number at about the same time, the one saved last wins; if one deletes a day while the other changes it, the day stays, with the change. If one of them made their change while SPERT® CFD couldn't reach the account, and the other changed or deleted the same thing meanwhile, the other's stays, and SPERT® CFD says so. Importing a file over a project still replaces all of it, their changes included. Before, a save could remove a day someone had just entered.
+- If you close or reload a tab, or sign out, before a change to a project's name, days, workflow or settings has reached your account, SPERT® CFD now keeps the project as that tab had it, in this browser, and offers it as a copy the next time you're signed in to the same account here. (When you sign out yourself, it asks first.) It isn't kept if the browser crashes, if the browser itself shuts down a tab you aren't using, or if this browser's storage is full.
+- If a SPERT® CFD tab has been open since before this release, reload it.
+
 ## v0.26.1 — Work on a kept local copy is no longer lost when you upload or keep a copy again (December 17, 2026)
 
 - **Work you do on a kept local copy is no longer lost when you upload.** If you chose Keep Local Copy, worked on the copy, and later uploaded with "Clear local copies after upload" ticked, the project was skipped because your account already had it, and then your copy was deleted. Only projects that were uploaded, and haven't changed since, are cleared now.
