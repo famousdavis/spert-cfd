@@ -7,6 +7,7 @@
 import { DndContext, closestCenter, type DragEndEvent, type useSensors } from '@dnd-kit/core';
 import { SortableContext, rectSortingStrategy } from '@dnd-kit/sortable';
 import type { ProjectListItem, StorageMode } from '@/lib/storage-driver';
+import { isKeptCopy } from '@/lib/account/records';
 import type { ProjectStats } from '@/lib/project-tile-meta';
 import { leaveOffered, tileAccess } from '@/lib/tile-access';
 import { AllArchivedLine } from './archive-controls';
@@ -77,6 +78,7 @@ export function ProjectGrid({
                 leaving={leavingIds.has(p.id)}
                 color={pref.color}
                 archived={pref.archived === true}
+                keptCopy={mode === 'local' && isKeptCopy(p.id)}
                 prefsBlockedReason={view.blockedReason(p.id)}
                 dragBlockedReason={view.dragBlockedReason}
                 colorOpen={view.colorOpenFor === p.id}

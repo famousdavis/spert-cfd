@@ -8,10 +8,13 @@ import { Suspense, useState, useCallback, useEffect, useRef, type ReactNode } fr
 import { usePathname, useRouter } from 'next/navigation';
 import { ProjectListProvider, useProjectList } from '@/contexts/project-list-context';
 import { ActiveProjectProvider, useActiveProject } from '@/contexts/active-project-context';
-import { AuthProvider } from '@/contexts/auth-context';
+import { AuthProvider, useSession } from '@/contexts/auth-context';
 import { registerPage } from '@/lib/account/page';
 import { cfdHeading } from '@/lib/cfd-heading';
 import { sampleLoadedText } from '@/lib/sample-name';
+import { AccountSurfaces } from './account/account-surfaces';
+import { RestoringBody, UnreachableList } from './account/bodies';
+import { CandidatesNotice, MovedLineNotice, SaveLostNotice, SessionEndNotice } from './account/notices';
 import { ErrorBoundary } from './error-boundary';
 import { AppHeader } from './app-header';
 import { TabNavigation, type TabId } from './tab-navigation';
@@ -96,15 +99,16 @@ function TabHeading({ tab }: { tab: TabId }) {
   }
 }
 
-/** The body while loading (contract §7): the tab's heading row, then the words. */
-function loadingBody(tab: TabId): ReactNode {
+/** A tab whose data is not here: its heading row, then what the page says instead (contract §7). */
+function insteadOfTab(tab: TabId, said: ReactNode): ReactNode {
   return (
     <>
       <TabHeading tab={tab} />
-      <p className="sf-below text-gray-500 dark:text-gray-400">Loading...</p>
+      {said}
     </>
   );
 }
+const LOADING = <p className="sf-below text-gray-500 dark:text-gray-400">Loading...</p>;
 
 interface FrameProps {
   activeTab: TabId | null;
@@ -125,9 +129,9 @@ function Frame({ activeTab, onSelectTab, notices, mainClassName, body, after }: 
       <AppHeader onNavigateHome={() => onSelectTab('projects')} />
       <TabNavigation activeTab={activeTab} onTabChange={onSelectTab} />
       {/* The app-wide notices, in the frame's slot directly under the
-          navigation: the invitation, then the terms notice, then the
-          local-storage caution, then the cloud-load caution (contract §6,
-          today's order). The stylesheet hides the slot when no notice shows. */}
+          navigation: the invitation, the first-run notice, how the last session
+          ended, a change that was lost, the local-storage caution, the moved
+          line, the candidates line, the cloud-load caution (v0.27.0, §12). The stylesheet hides the slot when no notice shows. */}
       <div className="sf-col sf-notices" data-sf="notices">
         {notices}
       </div>
@@ -148,6 +152,7 @@ function CfdHeadingRow() {
 }
 
 function AppContent({ children }: { children?: ReactNode }) {
+  const { restoreTimedOut } = useSession();
   const { isLoaded, unreachable, switchProject, reloadList, whenNotImporting } = useProjectList();
   const { pathname, onTabsRoute, leaveForTabs } = useTabsRoute();
   const [activeTab, setActiveTab] = useState<TabId>('projects');
@@ -220,6 +225,9 @@ function AppContent({ children }: { children?: ReactNode }) {
   // tab's per-project key inside the tab, below its project picker
   // (project-dashboard.tsx).
   const tabBody = (): ReactNode => {
+    if (!isLoaded) return insteadOfTab(activeTab, restoreTimedOut ? <RestoringBody /> : LOADING);
+    // Settings and About stay: only what comes from the account goes (project-export-section.tsx has its own words).
+    if (unreachable && (activeTab === 'projects' || activeTab === 'cfd')) return insteadOfTab(activeTab, <UnreachableList />);
     const boundary = (view: ReactNode) => (
       <ErrorBoundary key={activeTab} fallback={<ViewErrorNotice />}>
         {view}
@@ -276,17 +284,24 @@ function AppContent({ children }: { children?: ReactNode }) {
             <InvitationBanner />
           </Suspense>
           {isLoaded && <FirstRunBanner />}
+          <SessionEndNotice />
+          <SaveLostNotice />
           <LocalStorageWarningBanner />
+          <MovedLineNotice />
+          {onTabsRoute && activeTab === 'projects' && <CandidatesNotice />}
           <CloudLoadNoticeBanner />
         </>
       }
       mainClassName={className}
-      body={!onTabsRoute ? children : isLoaded && !(unreachable && activeTab === 'projects') ? tabBody() : loadingBody(activeTab)}
+      body={onTabsRoute ? tabBody() : children}
       after={
-        // Load Sample's words (v0.23.0); visually hidden, no role="status".
-        <p className="sr-only" aria-live="polite" aria-atomic="true" data-sample-status="">
-          {sampleStatus}
-        </p>
+        <>
+          {/* Load Sample's words (v0.23.0); visually hidden, no role="status". */}
+          <p className="sr-only" aria-live="polite" aria-atomic="true" data-sample-status="">
+            {sampleStatus}
+          </p>
+          <AccountSurfaces />
+        </>
       }
     />
   );

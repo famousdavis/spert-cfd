@@ -12,6 +12,10 @@ import {
   claimedElsewhereMessage,
   describeClaimFailure,
 } from '@/lib/claim-wording';
+import { CFD_WORDS } from '@/lib/account/words';
+import { invitationSignedOutText } from '@/lib/spert-account';
+import { Segments } from './account/segments';
+import { SignInChoices } from './account/sign-in';
 
 type Visible = Exclude<InvitationLandingState, { kind: 'idle' }>;
 
@@ -38,15 +42,17 @@ const VARIANT: Readonly<Record<Shown, string>> = {
   failed: 'sf-notice--caution',
 };
 
-/** The invited state. */
+/** The invited state: the Account dialog's own two buttons, Terms dialog and errors. */
 function Invited() {
-  return <div className="font-medium">You&rsquo;ve been invited to a SPERT CFD project.</div>;
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="font-medium"><Segments value={invitationSignedOutText(CFD_WORDS)} /></div>
+      <SignInChoices />
+    </div>
+  );
 }
 
-function content(
-  shown: Shown,
-  state: Visible,
-): ReactNode {
+function content(shown: Shown, state: Visible): ReactNode {
   switch (shown) {
     case 'invited':
       return <Invited />;

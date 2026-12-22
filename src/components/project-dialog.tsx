@@ -32,6 +32,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { MAX_NAME_LENGTH } from '@/lib/constants';
+import { useTabTrap } from '@/lib/tab-trap';
 import { useModalEscape } from '@/lib/use-dismiss';
 import { useScrollLock } from '@/lib/use-scroll-lock';
 import {
@@ -67,8 +68,6 @@ interface ProjectDialogProps {
   returnFocusTo: () => HTMLElement | null;
 }
 
-const FOCUSABLE = 'input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])';
-
 /** Make every other child of body inert; returns the undo, which restores only what it changed. */
 function inertOthers(keep: HTMLElement): () => void {
   const changed = Array.from(document.body.children).filter(
@@ -76,23 +75,6 @@ function inertOthers(keep: HTMLElement): () => void {
   );
   changed.forEach((el) => el.setAttribute('inert', ''));
   return () => changed.forEach((el) => el.removeAttribute('inert'));
-}
-
-/** Tab and Shift+Tab wrap at the dialog's ends; from outside it, they bring focus back in. */
-function wrapTab(e: KeyboardEvent, root: HTMLElement) {
-  const items = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE));
-  if (items.length === 0) return;
-  const first = items[0];
-  const last = items[items.length - 1];
-  const active = document.activeElement;
-  const inside = active instanceof HTMLElement && root.contains(active);
-  if (e.shiftKey && (active === first || !inside)) {
-    e.preventDefault();
-    last.focus();
-  } else if (!e.shiftKey && (active === last || !inside)) {
-    e.preventDefault();
-    first.focus();
-  }
 }
 
 export function ProjectDialog({
@@ -136,17 +118,7 @@ export function ProjectDialog({
   // the innermost one and stops the key there (use-dismiss.ts).
   useModalEscape(() => cancelRef.current());
   useScrollLock();
-
-  // Tab, in the capture phase, registered once. Removed with the same flag.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const root = dialogRef.current;
-      if (!root) return;
-      if (e.key === 'Tab') wrapTab(e, root);
-    };
-    document.addEventListener('keydown', onKey, true);
-    return () => document.removeEventListener('keydown', onKey, true);
-  }, []);
+  useTabTrap(dialogRef);
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();

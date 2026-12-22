@@ -17,7 +17,8 @@ const h = vi.hoisted(() => ({
 vi.mock('@/contexts/project-list-context', () => ({ useProjectList: () => ({ projects: [{ id: 'p1', name: 'Alpha' }] }) }));
 // `user: null` stated (v0.25.3, WI-3 contract note 29): the banner renders 'pre_auth' with a signed-in user as
 // 'claiming' (ruling R10, `user !== null`), so a mock without `user` would read as signed in.
-vi.mock('@/contexts/auth-context', () => ({ useAuth: () => ({ user: null, status: 'signedOut', firebaseAvailable: true }) }));
+vi.mock('@/contexts/auth-context', async (real) => ({
+  ...(await real<typeof import('@/contexts/auth-context')>()), useAuth: () => ({ user: null, status: 'signedOut', firebaseAvailable: true }) }));
 vi.mock('@/hooks/use-invitation-landing', () => ({ useInvitationLanding: () => ({ state: h.invite, dismiss: vi.fn() }) }));
 
 import { FirstRunBanner } from '../first-run-banner';
@@ -76,7 +77,7 @@ describe('the app notices in the frame', () => {
     expect(pre.getAttribute('role')).toBe('region');
     expect(pre.getAttribute('aria-label')).toBe('Invitation banner');
     const buttons = [...pre.querySelectorAll('button')];
-    expect(buttons.map((b) => b.getAttribute('aria-label') ?? text(b))).toEqual(['Dismiss invitation banner']);
+    expect(buttons.map((b) => b.getAttribute('aria-label') ?? text(b))).toEqual(['Sign in with Google', 'Sign in with Microsoft', 'Dismiss invitation banner']);
     for (const b of buttons) expect(b.classList.contains('sf-notice-dismiss'), text(b)).toBe(false);
     h.invite = { kind: 'claimed', modelNames: ['Alpha'] };
     const claimed = notice(<InvitationBanner />);

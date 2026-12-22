@@ -18,7 +18,8 @@ const { passThrough } = vi.hoisted(() => ({
 }));
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/', useRouter: () => ({ push: vi.fn() }) }));
-vi.mock('@/contexts/auth-context', () => ({
+vi.mock('@/contexts/auth-context', async (real) => ({
+  ...(await real<typeof import('@/contexts/auth-context')>()),
   AuthProvider: passThrough,
   useAuth: () => ({ user: null, status: 'signedOut', firebaseAvailable: true }),
 }));

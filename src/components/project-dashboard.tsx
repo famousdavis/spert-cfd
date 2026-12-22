@@ -10,6 +10,7 @@ import { useProjectList } from '@/contexts/project-list-context';
 import { useStorage } from '@/contexts/storage-context';
 import { getStorageUsage } from '@/lib/storage-health';
 import { STORAGE_FULL_MESSAGE } from '@/lib/storage-errors';
+import { UnreachableBody } from './account/bodies';
 import { WorkflowEditor } from './workflow/workflow-editor';
 import { DataGrid } from './grid/data-grid';
 import { CFDChart } from './chart/cfd-chart';
@@ -54,7 +55,7 @@ interface ProjectDashboardProps {
  * scrolled below the chart). Dismiss, or the next save that succeeds, clears it.
  */
 export function ProjectDashboard({ onGoToProjects, takePickerFocus }: ProjectDashboardProps) {
-  const { project, storageFull, dismissStorageFull } = useActiveProject();
+  const { project, unreachable, retryProject, storageFull, dismissStorageFull } = useActiveProject();
   const { projects, activeProjectId } = useProjectList();
   const { driver } = useStorage();
   const mainRef = useRef<HTMLDivElement>(null);
@@ -136,6 +137,8 @@ export function ProjectDashboard({ onGoToProjects, takePickerFocus }: ProjectDas
 
               <DataGrid />
             </ErrorBoundary>
+          ) : unreachable ? (
+            <UnreachableBody onRetry={retryProject} />
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center gap-3 text-gray-500 dark:text-gray-400">
               <p>Open a project from the Projects tab to view its CFD.</p>

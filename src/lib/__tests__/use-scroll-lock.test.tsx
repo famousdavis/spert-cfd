@@ -82,8 +82,8 @@ describe('census: every fixed-overlay component in src/components calls useScrol
     return /export const OVERLAY/.test(src) ? [join(root, 'project-dialog.tsx')] : [p];
   });
 
-  it('finds the four overlay dialogs (a must-find control: the census cannot pass by finding none)', () => {
-    expect(new Set(toCheck.map((p) => relative(root, p))).size).toBe(4);
+  it('finds the five overlay dialogs (a must-find control: the census cannot pass by finding none)', () => {
+    expect(new Set(toCheck.map((p) => relative(root, p))).size).toBe(5);
   });
 
   for (const p of [...new Set(toCheck)]) {

@@ -33,6 +33,9 @@ export const recordsFor = (id: string): Array<{ uid: string; record: UploadRecor
     .filter((key) => key.endsWith(`:${id}`))
     .map((key) => ({ uid: key.slice(UPLOAD_PREFIX.length, -id.length - 1), record: parse(key) }));
 
+/** "Keep a copy" was chosen for this project, in some account's move. */
+export const isKeptCopy = (id: string): boolean => recordsFor(id).some(({ record }) => record?.state === 'kept');
+
 /** This account's records. */
 export const recordsOf = (uid: string): Array<{ id: string; record: UploadRecord | null }> =>
   keysWith(uploadKey(uid, '')).map((key) => ({ id: key.slice(uploadKey(uid, '').length), record: parse(key) }));

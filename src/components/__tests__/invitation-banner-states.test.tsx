@@ -18,7 +18,8 @@ const h = vi.hoisted(() => ({
   firebaseAvailable: true,
 }));
 vi.mock('@/hooks/use-invitation-landing', () => ({ useInvitationLanding: () => ({ state: h.state, dismiss: vi.fn() }) }));
-vi.mock('@/contexts/auth-context', () => ({
+vi.mock('@/contexts/auth-context', async (real) => ({
+  ...(await real<typeof import('@/contexts/auth-context')>()),
   useAuth: () => ({ user: h.user, firebaseAvailable: h.firebaseAvailable }),
 }));
 
@@ -47,10 +48,18 @@ describe('each state', () => {
     expect(view.container.innerHTML).toBe('');
   });
 
-  it('invited (pre_auth, signed out): info, with the ×', () => {
+  it('invited (pre_auth, signed out): info, with the two sign-in buttons and the ×', () => {
     const r = shown({ kind: 'pre_auth', tokenId: 't' }, null);
     expect(r.className).toBe('sf-notice sf-notice--info');
-    expect(r.querySelectorAll('button')).toHaveLength(1);
+    expect(words(r)).toMatch(/^You've been invited to a SPERT® CFD project\. Sign in with the email address that received this invitation\.Sign in with GoogleSign in with Microsoft$/);
+    expect([...r.querySelectorAll('button')].map((b) => b.disabled)).toEqual([false, false, false]);
+  });
+
+  it('invited, in a build with no sign-in: the two buttons are off, and it says why (W-4)', () => {
+    h.firebaseAvailable = false;
+    const r = shown({ kind: 'pre_auth', tokenId: 't' }, null);
+    expect(words(r)).toMatch(/Sign-in isn't available in this build\.$/);
+    expect([...r.querySelectorAll('button')].map((b) => b.disabled)).toEqual([true, true, false]);
   });
 
   it('claiming: info, "Verifying invitation…", and only the ×', () => {
@@ -92,7 +101,7 @@ describe('one root and one live region across the states (R8, R10)', () => {
     const view = render(<InvitationBanner />);
     const first = root(view.container)!;
     const region = live(first);
-    expect(first.querySelectorAll('button')).toHaveLength(1);
+    expect(first.querySelectorAll('button')).toHaveLength(3);
 
     h.user = { uid: 'u1' };
     view.rerender(<InvitationBanner />);

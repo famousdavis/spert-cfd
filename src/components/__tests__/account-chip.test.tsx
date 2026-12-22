@@ -4,18 +4,18 @@
 // @vitest-environment jsdom
 
 // N5 (FRAME26, v0.22.0; stage 0 item 2): the account chip is the frame's `.sf-chip`, its state on the left and its
-// action on the right, in its three states, with its names unchanged. Its colours are the frame's tokens, so no
+// action on the right, in its three states, with v0.27.0's names (ACCOUNT-CONTRACT §4). Its colours are the frame's tokens, so no
 // inline colour and no colour utility on the segments: "Local only" was gray-400 (2.60 on white) and "Sign in" was
-// #0070f3 (3.90 on #101828). While the app loads, Cloud Storage cannot open (it needs the project list), so the chip
-// is announced as unavailable with aria-disabled (Orch-FRAME-2's D6), stays focusable, and a click does nothing.
+// #0070f3 (3.90 on #101828). While a session is being restored the chip says so, stays focusable, and does nothing (T7). What it
+// opens, and its states on the whole page, are account/__tests__/chip-and-dialog.test.tsx's.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
-const h = vi.hoisted(() => ({ user: null as null | { displayName: string; email: string } }));
-vi.mock('@/contexts/auth-context', () => ({ useAuth: () => ({ user: h.user, status: h.user ? 'signedIn' : 'signedOut', firebaseAvailable: true }) }));
+const h = vi.hoisted(() => ({ user: null as null | { displayName: string; email: string }, restoring: false }));
+vi.mock('@/contexts/auth-context', () => ({ useAuth: () => ({ user: h.user, status: h.restoring ? 'restoring' : h.user ? 'signedIn' : 'signedOut', firebaseAvailable: true }) }));
 
 import { AppHeader } from '../app-header';
 
@@ -49,7 +49,7 @@ function ownColours(el: Element): string[] {
   return out;
 }
 
-beforeEach(() => { h.user = null; });
+beforeEach(() => { h.user = null; h.restoring = false; });
 
 describe('the account chip (FRAME26)', () => {
   it('signed out: "Local only" with the lock, then "Sign in", named "Sign in", in the frame\'s segments', () => {
@@ -66,10 +66,10 @@ describe('the account chip (FRAME26)', () => {
     expect(ownColours(chip)).toEqual([]);
   });
 
-  it('signed in, cloud: the initial and first name, then the cloud in the link colour, named "Account menu"', () => {
+  it('signed in, cloud: the initial and first name, then the cloud in the link colour, named for the person', () => {
     h.user = { displayName: 'Ada Lovelace', email: 'ada@example.com' };
     const { chip } = mount();
-    expect(chip).toBe(screen.getByRole('button', { name: 'Account menu' }));
+    expect(chip).toBe(screen.getByRole('button', { name: 'Signed in as Ada. Open account.' }));
     expect(chip.getAttribute('aria-haspopup')).toBe('dialog');
     const [state, act] = [...chip.children];
     expect(state.className).toBe('sf-chip-state');
@@ -77,6 +77,17 @@ describe('the account chip (FRAME26)', () => {
     expect(act.className).toBe('sf-chip-act');
     expect(act.querySelector('path')!.getAttribute('fill')).toBe('currentColor');
     expect(ownColours(act)).toEqual([]);
+  });
+
+  it('restoring: "Account" alone, no icon and no action, and it is off', () => {
+    h.restoring = true;
+    const { chip } = mount();
+    expect(chip).toBe(screen.getByRole('button', { name: 'Account, checking sign-in' }));
+    expect([chip.getAttribute('aria-disabled'), chip.disabled, chip.hasAttribute('aria-haspopup')]).toEqual(['true', false, false]);
+    expect(chip.textContent).toBe('Account');
+    expect([...chip.children].map((e) => e.className)).toEqual(['sf-chip-state']);
+    expect(chip.querySelector('svg')).toBeNull();
+    expect(ownColours(chip)).toEqual([]);
   });
 
   it('every chip text and icon meets its bar at rest and on the hover ground, in both themes', () => {

@@ -22,7 +22,8 @@ const { passThrough } = vi.hoisted(() => ({
 // v0.22.0 (FRAME26): AppShell routes back to "/" from another route (the frame is held by the layout), and Next's
 // useRouter throws outside the App Router. On "/" it never routes.
 vi.mock('next/navigation', () => ({ usePathname: () => '/', useRouter: () => ({ push: vi.fn() }) }));
-vi.mock('@/contexts/auth-context', () => ({
+vi.mock('@/contexts/auth-context', async (real) => ({
+  ...(await real<typeof import('@/contexts/auth-context')>()),
   AuthProvider: passThrough,
   useAuth: () => ({
     user: { uid: 'u1', displayName: 'Test User', email: 'test@example.com' },
@@ -70,7 +71,7 @@ describe('AppShell: an error in a tab', () => {
 
   it('leaves the account chip', () => {
     render(<AppShell />);
-    expect(screen.getByRole('button', { name: 'Account menu' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Signed in as Test. Open account.' })).toBeTruthy();
   });
 
   it('lets the user move to another tab', () => {

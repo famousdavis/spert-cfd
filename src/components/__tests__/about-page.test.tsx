@@ -13,7 +13,8 @@ import type { ReactNode } from 'react';
 
 const { passThrough } = vi.hoisted(() => ({ passThrough: ({ children }: { children: ReactNode }) => children }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/', useRouter: () => ({ push: vi.fn() }) }));
-vi.mock('@/contexts/auth-context', () => ({ AuthProvider: passThrough, useAuth: () => ({ user: null, status: 'signedOut', firebaseAvailable: true }) }));
+vi.mock('@/contexts/auth-context', async (real) => ({
+  ...(await real<typeof import('@/contexts/auth-context')>()), AuthProvider: passThrough, useAuth: () => ({ user: null, status: 'signedOut', firebaseAvailable: true }) }));
 vi.mock('@/contexts/storage-context', () => ({ useStorage: () => ({ driver: { mode: 'local' } }) }));
 vi.mock('@/contexts/project-list-context', () => ({
   ProjectListProvider: passThrough,
@@ -115,8 +116,8 @@ describe('the About page (v0.24.0)', () => {
       const span = n.parentElement!;
       marks.push(`${t}|${span.className}|${span.childNodes.length}`);
     }
-    expect(marks.length).toBe(10); // h1 1, What is 2, data 1, © 1, trademarks 5 (v0.25.0: the no-guide line and its ® went)
-    expect(new Set(marks)).toEqual(new Set(['®|sf-mark|1', '™|sf-mark sf-mark--tm|1']));
+    expect(marks.length).toBe(11); // h1 1, What is 2, data 2 (v0.27.0: both paragraphs name the app), © 1, trademarks 5 (v0.25.0: the no-guide line and its ® went)
+    expect(new Set(marks)).toEqual(new Set(['®|sf-mark|1', '®|sf-mark sf-mark--inline|1', '™|sf-mark sf-mark--tm|1']));
   });
 
   it('links where §7 says, every new-tab link marked for screen readers; What’s new is the footer’s own /changelog link', () => {

@@ -13,6 +13,7 @@ import {
 } from '@dnd-kit/core';
 import { useProjectList } from '@/contexts/project-list-context';
 import { useActiveProject } from '@/contexts/active-project-context';
+import { useSession } from '@/contexts/auth-context';
 import { useStorage } from '@/contexts/storage-context';
 import { UNNAMED_PROJECT } from '@/lib/cloud-load-guards';
 import { cloneSource } from '@/lib/clone-project';
@@ -67,6 +68,7 @@ export function ProjectsTab({ onOpenInCfd, onOpenSample }: ProjectsTabProps) {
   } = useProjectList();
   const { project: loadedProject } = useActiveProject();
   const { driver } = useStorage();
+  const { moving } = useSession().offer;
 
   // New Project, always rendered: where focus goes when a New Project dialog closes.
   const newProjectButtonRef = useRef<HTMLButtonElement>(null);
@@ -366,6 +368,7 @@ export function ProjectsTab({ onOpenInCfd, onOpenSample }: ProjectsTabProps) {
           <ProjectsToolbar
             projectCount={projects.length}
             driverLoading={driverLoading}
+            moving={moving}
             onExportAll={handleExportAll}
             onImportClick={onImportClick}
             onLoadSample={handleLoadSample}
@@ -440,7 +443,7 @@ export function ProjectsTab({ onOpenInCfd, onOpenSample }: ProjectsTabProps) {
             above, as the grid does (v0.23.0: `.sf-empty`, `.sf-below`). */}
         {projects.length === 0 ? (
           importFlowPhase.phase !== 'preview' && (
-            <ProjectsEmptyState onCreateNew={() => setDialog({ kind: 'new' })} onLoadSample={handlePanelLoadSample} />
+            <ProjectsEmptyState moving={moving} onCreateNew={() => setDialog({ kind: 'new' })} onLoadSample={handlePanelLoadSample} />
           )
         ) : (
           <ProjectGrid

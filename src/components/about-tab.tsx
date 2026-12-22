@@ -9,6 +9,9 @@ import type { ReactNode } from "react";
 import { APP_VERSION, LICENSE_URL } from "@/lib/constants";
 import { STABILITY_NOISE_SIGMAS, STABILITY_TOLERANCE } from "@/lib/calculations";
 import { CopyrightYear } from "@/lib/copyright";
+import { CFD_WORDS } from "@/lib/account/words";
+import { aboutUntilSignInText, aboutWhenSignedInText } from "@/lib/spert-account";
+import { Segments } from "./account/segments";
 
 // The suite's About page (FRAME26 pass 3, contract §3 About page and §7 About;
 // stylesheet v4's `.sf-about`). The page's `h1` "About SPERT® CFD" is the
@@ -57,7 +60,7 @@ function NewTab({ href, children }: { href: string; children: ReactNode }) {
 
 export function AboutTab() {
   return (
-    <div className="sf-about" data-sf="about">
+    <div className="sf-about" data-sf="about" data-sf-account="1">
       <section>
         <h2>What is SPERT{R} CFD?</h2>
         <p>
@@ -169,18 +172,8 @@ export function AboutTab() {
 
       <section>
         <h2>Your data and storage</h2>
-        <p>
-          Unless you sign in and choose cloud storage, SPERT{R} CFD keeps your
-          projects in this browser, on this device, and sends them to no
-          server. Clearing this site&apos;s data deletes them, so export a
-          backup from time to time.
-        </p>
-        <p>
-          If you sign in, with Google or with a Microsoft work or school
-          account, and choose cloud storage, your projects are saved to your
-          account in Google Firebase, over encrypted (HTTPS) connections. You
-          can then open them on any device and share them with other people.
-        </p>
+        <p><Segments value={aboutUntilSignInText(CFD_WORDS, false)} /></p>
+        <p><Segments value={aboutWhenSignedInText(CFD_WORDS)} /></p>
       </section>
 
       <section className="sf-about-legal" data-sf="about-legal">

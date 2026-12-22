@@ -7,6 +7,7 @@
 import { useCallback, useState } from 'react';
 import { useProjectList } from '@/contexts/project-list-context';
 import { useStorage } from '@/contexts/storage-context';
+import { UnreachableList } from './account/bodies';
 import {
   downloadFile,
   exportFilename,
@@ -14,7 +15,7 @@ import {
 } from '@/lib/download';
 
 export function ProjectExportSection() {
-  const { projects } = useProjectList();
+  const { projects, unreachable } = useProjectList();
   const { driver } = useStorage();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
@@ -91,7 +92,7 @@ export function ProjectExportSection() {
         Download selected projects as a JSON file for backup or sharing.
       </p>
 
-      {projects.length === 0 ? (
+      {unreachable ? <UnreachableList /> : projects.length === 0 ? (
         <p className="mt-4 text-sm text-gray-400">No projects to export.</p>
       ) : (
         <div className="mt-4 space-y-3">

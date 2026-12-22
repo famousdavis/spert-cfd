@@ -45,7 +45,8 @@ vi.mock('@/contexts/storage-context', () => ({
 const activeValue = vi.hoisted(() => ({ project: null as unknown }));
 vi.mock('@/contexts/active-project-context', () => ({ useActiveProject: () => activeValue }));
 const authValue = vi.hoisted(() => ({ user: null }));
-vi.mock('@/contexts/auth-context', () => ({
+vi.mock('@/contexts/auth-context', async (real) => ({
+  ...(await real<typeof import('@/contexts/auth-context')>()),
   useAuth: () => authValue,
 }));
 vi.mock('@/hooks/use-import-state', () => ({

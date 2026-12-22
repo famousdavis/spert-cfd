@@ -13,6 +13,8 @@ const PRIMARY = `sf-btn ${TOOLBAR_BUTTON} ${TOOLBAR_PRIMARY}`;
 const SECONDARY = `sf-btn ${TOOLBAR_BUTTON} ${TOOLBAR_SECONDARY}`;
 
 interface ProjectsEmptyStateProps {
+  /** v0.27.0: projects are being moved into the account: nothing is added meanwhile. */
+  moving?: boolean;
   onCreateNew: () => void;
   onLoadSample: () => void;
 }
@@ -29,7 +31,7 @@ interface ProjectsEmptyStateProps {
  * same `.sf-mark`. Create New Project opens the New Project dialog, Load Sample
  * Project loads and opens the sample (DASH26 R11, R12; FRAME26 L).
  */
-export function ProjectsEmptyState({ onCreateNew, onLoadSample }: ProjectsEmptyStateProps) {
+export function ProjectsEmptyState({ moving = false, onCreateNew, onLoadSample }: ProjectsEmptyStateProps) {
   const headingId = useId();
   return (
     <div className="sf-empty" data-sf="empty" role="region" aria-labelledby={headingId}>
@@ -40,10 +42,10 @@ export function ProjectsEmptyState({ onCreateNew, onLoadSample }: ProjectsEmptyS
         See how work items flow through your process over time, and spot bottlenecks and WIP buildup early.
       </p>
       <div className="sf-empty-actions">
-        <button type="button" onClick={onCreateNew} className={PRIMARY}>
+        <button type="button" onClick={onCreateNew} disabled={moving} className={PRIMARY}>
           Create New Project
         </button>
-        <button type="button" onClick={onLoadSample} className={SECONDARY}>
+        <button type="button" onClick={onLoadSample} disabled={moving} className={SECONDARY}>
           Load Sample Project
         </button>
       </div>

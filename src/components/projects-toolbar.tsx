@@ -24,6 +24,8 @@ const PRIMARY = `sf-btn ${TOOLBAR_BUTTON} ${TOOLBAR_PRIMARY}`;
 interface ProjectsToolbarProps {
   projectCount: number;
   driverLoading: boolean;
+  /** v0.27.0: projects are being moved into the account: nothing is added meanwhile. */
+  moving: boolean;
   onExportAll: () => void;
   onImportClick: () => void;
   onLoadSample: () => void;
@@ -42,6 +44,7 @@ interface ProjectsToolbarProps {
 export function ProjectsToolbar({
   projectCount,
   driverLoading,
+  moving,
   onExportAll,
   onImportClick,
   onLoadSample,
@@ -67,7 +70,7 @@ export function ProjectsToolbar({
         <button
           type="button"
           onClick={onImportClick}
-          disabled={driverLoading}
+          disabled={driverLoading || moving}
           aria-label="Import projects from JSON"
           className={SECONDARY}
         >
@@ -78,6 +81,7 @@ export function ProjectsToolbar({
           ref={loadSampleRef}
           type="button"
           onClick={onLoadSample}
+          disabled={moving}
           className={SECONDARY}
         >
           <ToolbarIcon d={TOOLBAR_ICON_PATHS.sample} className={TOOLBAR_ICON_SECONDARY} />
@@ -87,6 +91,7 @@ export function ProjectsToolbar({
           ref={newProjectRef}
           type="button"
           onClick={onNewProject}
+          disabled={moving}
           className={PRIMARY}
         >
           <ToolbarIcon d={TOOLBAR_ICON_PATHS.plus} className={TOOLBAR_ICON_PRIMARY} />

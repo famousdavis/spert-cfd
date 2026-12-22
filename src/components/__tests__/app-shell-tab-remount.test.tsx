@@ -29,7 +29,8 @@ const { passThrough } = vi.hoisted(() => ({
 // v0.22.0 (FRAME26): AppShell routes back to "/" from another route (the frame is held by the layout), and Next's
 // useRouter throws outside the App Router. On "/" it never routes.
 vi.mock('next/navigation', () => ({ usePathname: () => '/', useRouter: () => ({ push: vi.fn() }) }));
-vi.mock('@/contexts/auth-context', () => ({
+vi.mock('@/contexts/auth-context', async (real) => ({
+  ...(await real<typeof import('@/contexts/auth-context')>()),
   AuthProvider: passThrough,
   useAuth: () => ({
     user: null,
