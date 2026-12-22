@@ -159,8 +159,8 @@ describe('a Leave', () => {
     ['it never left, and the network returns: made', 'cut, then up', 'resolved', false],
     ['it never left, and the next try is refused: not made', 'cut, then refused', 'rejected:permission-denied', true],
     ['refused: not made', 'refused', 'rejected:permission-denied', true],
-    ['it never left, and the network stays down: not made', 'cut', 'rejected:unavailable', true],
-    ['it lands, and the network stays down: it says it was not made (R-CFD-25)', 'lost', 'rejected:unavailable', false],
+    ['it never left, and the network stays down: not made', 'cut', 'rejected:not reached', true],
+    ['it lands, and the network stays down: it says it was not made (R-CFD-25)', 'lost', 'rejected:not reached', false],
   ] as const)('%s', async (_case, fault, want, stillMember) => {
     const { p, ben, benDb, benUid } = await two(wire, [day('01')])
     faults.db = benDb
@@ -188,7 +188,8 @@ describe('a Leave', () => {
     }[fault]
     const leave = watch(ben.d.leaveProject(p.id))
     expect(await waitFor(() => leave.v !== 'pending', 60_000)).toBe(true)
-    expect(leave.v).toBe(want)
+    // In Node a dropped call ends as `unavailable` or as `cancelled`, by chance (seen in CI). Either says it was not answered.
+    expect(leave.v.replace(/:(unavailable|cancelled)$/, ':not reached')).toBe(want)
     const members = (await serverProject(p.id))!.members as Record<string, string>
     expect(benUid in members).toBe(stillMember)
   }, 90_000)

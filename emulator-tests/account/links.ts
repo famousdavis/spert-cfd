@@ -10,15 +10,13 @@
 import net from 'node:net'
 
 const EMULATOR = Number(process.env.FIRESTORE_EMULATOR_HOST!.split(':')[1])
-/** Test files run side by side: each worker has two ports of its own. */
-const WORKER = Number(process.env.VITEST_POOL_ID ?? 1) - 1
 
 abstract class Link {
   /** The emulator takes four ports from its own; the links stand on the next. */
   readonly port: number
   protected readonly live = new Set<net.Socket>()
   private readonly server = net.createServer((client) => this.accept(client))
-  constructor(offset: number) { this.port = EMULATOR + offset + 2 * WORKER }
+  constructor(offset: number) { this.port = EMULATOR + offset }
 
   open = () => new Promise<void>((resolve, reject) => {
     this.server.once('error', reject)
@@ -55,7 +53,9 @@ export class CutLink extends Link {
   private isUp = true
   private deaf = false
   private losing = ''
+  private cutting: ReturnType<typeof setTimeout> | undefined
   constructor() { super(4) }
+  get isDown() { return !this.isUp }
 
   /** Every connection is dropped, and new ones are refused. */
   down() {
@@ -63,6 +63,7 @@ export class CutLink extends Link {
     this.drop()
   }
   up() {
+    clearTimeout(this.cutting) // a cut still to come would undo this one
     this.isUp = true
     this.deaf = false
     this.losing = ''
@@ -70,7 +71,7 @@ export class CutLink extends Link {
   /** What was sent arrives, its answer does not, and then the link is down. */
   loseAnswer() {
     this.deaf = true
-    setTimeout(() => this.down(), 300)
+    this.cutting = setTimeout(() => this.down(), 300)
   }
   /** The same, from the moment `text` goes to the server. */
   loseAnswerTo(text: string) { this.losing = text }

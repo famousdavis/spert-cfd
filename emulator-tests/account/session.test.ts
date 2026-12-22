@@ -109,7 +109,8 @@ describe('a move, under the deployed rules [T4]', () => {
     const page = await signedIn()
     net.atCreate = act
     void move(page, 'b1')
-    await sleep(1_500)
+    await until(() => wire.isDown)
+    await sleep(500)
     const [record] = uploads().map((k) => JSON.parse(localStorage.getItem(k)!))
     expect(record.state).toBe('pending')
     expect(await serverProject(record.accountId) ? 1 : 0).toBe(there)
