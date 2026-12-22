@@ -1,0 +1,30 @@
+{
+  "release": "v0.26.0",
+  "commit": "7aea2f98a07191c18c55321d8b8d90cf55acb3c8",
+  "state": "5a-keep-once",
+  "localStorage": {
+    "cfd-lab": "{\"version\":\"0.26.0\",\"activeProjectId\":null,\"projectIds\":[\"cloudP01\"]}",
+    "cfd-lab-project-cloudP01": "{\"id\":\"cloudP01\",\"name\":\"Shared Roadmap\",\"workflow\":[{\"id\":\"backlog\",\"name\":\"Backlog\",\"color\":\"#64748b\",\"category\":\"backlog\",\"order\":0},{\"id\":\"analysis\",\"name\":\"Analysis\",\"color\":\"#f59e0b\",\"category\":\"active\",\"order\":1,\"wipLimit\":3},{\"id\":\"dev\",\"name\":\"In Dev\",\"color\":\"#3b82f6\",\"category\":\"active\",\"order\":2,\"wipLimit\":5},{\"id\":\"review\",\"name\":\"Review\",\"color\":\"#8b5cf6\",\"category\":\"active\",\"order\":3,\"wipLimit\":2},{\"id\":\"done\",\"name\":\"Done\",\"color\":\"#22c55e\",\"category\":\"done\",\"order\":4}],\"snapshots\":[{\"date\":\"2026-06-01\",\"counts\":{\"backlog\":10,\"analysis\":2,\"dev\":3,\"review\":2,\"done\":0}},{\"date\":\"2026-06-02\",\"counts\":{\"backlog\":9,\"analysis\":3,\"dev\":3,\"review\":2,\"done\":1}},{\"date\":\"2026-06-03\",\"counts\":{\"backlog\":9,\"analysis\":2,\"dev\":3,\"review\":2,\"done\":3}},{\"date\":\"2026-06-04\",\"counts\":{\"backlog\":9,\"analysis\":2,\"dev\":4,\"review\":2,\"done\":4}},{\"date\":\"2026-06-05\",\"counts\":{\"backlog\":10,\"analysis\":2,\"dev\":3,\"review\":2,\"done\":6}},{\"date\":\"2026-06-08\",\"counts\":{\"backlog\":10,\"analysis\":3,\"dev\":2,\"review\":2,\"done\":7}},{\"date\":\"2026-06-09\",\"counts\":{\"backlog\":9,\"analysis\":2,\"dev\":3,\"review\":2,\"done\":9}},{\"date\":\"2026-06-10\",\"counts\":{\"backlog\":9,\"analysis\":3,\"dev\":3,\"review\":2,\"done\":10}},{\"date\":\"2026-06-11\",\"counts\":{\"backlog\":10,\"analysis\":2,\"dev\":3,\"review\":2,\"done\":12}},{\"date\":\"2026-06-12\",\"counts\":{\"backlog\":9,\"analysis\":3,\"dev\":3,\"review\":2,\"done\":13}},{\"date\":\"2026-06-15\",\"counts\":{\"backlog\":10,\"analysis\":2,\"dev\":3,\"review\":2,\"done\":15}},{\"date\":\"2026-06-16\",\"counts\":{\"backlog\":10,\"analysis\":2,\"dev\":4,\"review\":2,\"done\":16}},{\"date\":\"2026-06-17\",\"counts\":{\"backlog\":10,\"analysis\":2,\"dev\":2,\"review\":3,\"done\":18}},{\"date\":\"2026-06-18\",\"counts\":{\"backlog\":10,\"analysis\":2,\"dev\":2,\"review\":3,\"done\":20}}],\"settings\":{\"gridSortNewestFirst\":true,\"showWipWarnings\":true,\"metricsPeriod\":{\"kind\":\"all\"}},\"createdAt\":\"2026-02-01T12:00:00.000Z\",\"updatedAt\":\"2026-12-05T16:01:00.000Z\",\"_version\":\"0.26.0\",\"_originRef\":\"wsOwnr01\",\"_changeLog\":[{\"action\":\"uploaded\",\"timestamp\":\"2026-02-01T12:00:00.000Z\",\"actor\":\"uidOwner01\"}],\"owner\":\"uidOwner01\",\"members\":{\"uidOwner01\":\"owner\",\"uidEditor02\":\"editor\"},\"schemaVersion\":\"0.7.0\"}",
+    "spert_tos_accepted_version": "10-26-2026",
+    "spertcfd-project-prefs": "{\"cloudP01\":{\"color\":\"pink\"}}",
+    "spertcfd-storage-mode": "local"
+  },
+  "sessionStorage": {},
+  "writers": [
+    "src/lib/consent.ts:18 via src/contexts/auth-context.tsx:129 (consent modal accept)",
+    "src/lib/consent.ts:24 via src/contexts/auth-context.tsx:240 (before the popup)",
+    "src/contexts/auth-context.tsx:182 (Branch A, consent write succeeded)",
+    "src/contexts/storage-context.tsx:162 (switchMode('cloud'))",
+    "src/lib/firestore-driver.ts:789 (cloud driver setActiveProjectId('cloudP01'), via src/contexts/project-list-context.tsx:518)",
+    "src/lib/keep-local-copy.ts:25 via src/components/storage-section.tsx:52",
+    "src/lib/firestore-driver.ts:157 (the copied object, via the real cloud loadProject)",
+    "src/components/storage-section.tsx:53",
+    "src/contexts/storage-context.tsx:162 (switchMode('local'))"
+  ],
+  "minted": {
+    "cloudP01": "synthetic cloud project id (fixed)"
+  },
+  "notes": [
+    "cloud document (input, synthetic): {\"owner\":\"uidOwner01\",\"members\":{\"uidOwner01\":\"owner\",\"uidEditor02\":\"editor\"},\"schemaVersion\":\"0.7.0\",\"_originRef\":\"wsOwnr01\",\"_changeLog\":[{\"action\":\"uploaded\",\"timestamp\":\"2026-02-01T12:00:00.000Z\",\"actor\":\"uidOwner01\"}]}"
+  ]
+}

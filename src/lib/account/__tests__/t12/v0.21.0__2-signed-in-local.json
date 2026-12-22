@@ -1,0 +1,39 @@
+{
+  "release": "v0.21.0",
+  "commit": "f2064258d1f3ffbf3e478d4d042dc6fd4f33468a",
+  "state": "2-signed-in-local",
+  "localStorage": {
+    "cfd-lab": "{\"version\":\"0.21.0\",\"activeProjectId\":null,\"projectIds\":[\"60V36ugx\",\"Hvn0eyje\"]}",
+    "cfd-lab-project-60V36ugx": "{\"id\":\"60V36ugx\",\"name\":\"Alpha\",\"createdAt\":\"2026-11-26T15:01:00.000Z\",\"updatedAt\":\"2026-11-26T15:04:00.000Z\",\"workflow\":[{\"id\":\"backlog\",\"name\":\"Backlog\",\"color\":\"#64748b\",\"category\":\"backlog\",\"order\":0},{\"id\":\"dev\",\"name\":\"In Dev\",\"color\":\"#3b82f6\",\"category\":\"active\",\"order\":1},{\"id\":\"done\",\"name\":\"Done\",\"color\":\"#22c55e\",\"category\":\"done\",\"order\":2}],\"snapshots\":[{\"date\":\"2026-01-05\",\"counts\":{\"backlog\":12,\"dev\":3,\"done\":5}}],\"settings\":{\"gridSortNewestFirst\":true,\"showWipWarnings\":true,\"metricsPeriod\":{\"kind\":\"all\"}},\"_version\":\"0.21.0\"}",
+    "cfd-lab-project-Hvn0eyje": "{\"id\":\"Hvn0eyje\",\"name\":\"Beta\",\"createdAt\":\"2026-11-26T15:02:00.000Z\",\"updatedAt\":\"2026-11-26T15:02:00.000Z\",\"workflow\":[{\"id\":\"backlog\",\"name\":\"Backlog\",\"color\":\"#64748b\",\"category\":\"backlog\",\"order\":0},{\"id\":\"dev\",\"name\":\"In Dev\",\"color\":\"#3b82f6\",\"category\":\"active\",\"order\":1},{\"id\":\"done\",\"name\":\"Done\",\"color\":\"#22c55e\",\"category\":\"done\",\"order\":2}],\"snapshots\":[],\"settings\":{\"gridSortNewestFirst\":true,\"showWipWarnings\":true,\"metricsPeriod\":{\"kind\":\"all\"}},\"_version\":\"0.21.0\"}",
+    "spert-theme": "dark",
+    "spert_firstRun_seen": "true",
+    "spert_suppress_ls_warning": "true",
+    "spert_tos_accepted_version": "10-26-2026",
+    "spertcfd-active-project": "60V36ugx",
+    "spertcfd-project-prefs": "{\"60V36ugx\":{\"color\":\"teal\"},\"Hvn0eyje\":{\"archived\":true}}",
+    "spertcfd-storage-mode": "local"
+  },
+  "sessionStorage": {},
+  "writers": [
+    "src/contexts/project-list-context.tsx:364 (createProject)",
+    "src/lib/local-storage-driver.ts:72",
+    "src/lib/storage.ts:52",
+    "src/contexts/project-list-context.tsx:452 (open)",
+    "src/lib/local-storage-driver.ts:126 (spertcfd-active-project)",
+    "src/contexts/active-project-context.tsx:217 (one day added)",
+    "src/lib/local-storage-driver.ts:173 -> src/lib/local-prefs.ts:45",
+    "src/lib/theme.ts:87 (header switch -> Dark)",
+    "src/components/first-run-banner.tsx:22",
+    "src/components/local-warning-setting.tsx:29",
+    "src/lib/consent.ts:18 via src/contexts/auth-context.tsx:130 (consent modal accept)",
+    "src/lib/consent.ts:24 via src/contexts/auth-context.tsx:285 (before the popup)",
+    "src/contexts/auth-context.tsx:227 (Branch A, consent write succeeded)",
+    "src/contexts/storage-context.tsx:156 (switchMode('local'))"
+  ],
+  "minted": {
+    "60V36ugx": "Alpha (nanoid, minted by createProject)",
+    "Hvn0eyje": "Beta (nanoid, minted by createProject)"
+  },
+  "notes": []
+}

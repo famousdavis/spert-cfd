@@ -1,0 +1,38 @@
+{
+  "release": "v0.13.1",
+  "commit": "1651cec64e282fdcac482c27b614669d6df6a471",
+  "state": "2-signed-in-local",
+  "localStorage": {
+    "cfd-lab": "{\"version\":\"0.13.1\",\"activeProjectId\":null,\"projectIds\":[\"iR0nhMx4\",\"H9OBEkVo\",\"HpP3MO9u\"]}",
+    "cfd-lab-project-H9OBEkVo": "{\"id\":\"H9OBEkVo\",\"name\":\"Alpha\",\"createdAt\":\"2026-05-24T15:01:00.000Z\",\"updatedAt\":\"2026-05-24T15:04:00.000Z\",\"workflow\":[{\"id\":\"backlog\",\"name\":\"Backlog\",\"color\":\"#64748b\",\"category\":\"backlog\",\"order\":0},{\"id\":\"dev\",\"name\":\"In Dev\",\"color\":\"#3b82f6\",\"category\":\"active\",\"order\":1},{\"id\":\"done\",\"name\":\"Done\",\"color\":\"#22c55e\",\"category\":\"done\",\"order\":2}],\"snapshots\":[{\"date\":\"2026-01-05\",\"counts\":{\"backlog\":12,\"dev\":3,\"done\":5}}],\"settings\":{\"gridSortNewestFirst\":true,\"showWipWarnings\":true,\"metricsPeriod\":{\"kind\":\"all\"}},\"_version\":\"0.13.1\"}",
+    "cfd-lab-project-HpP3MO9u": "{\"id\":\"HpP3MO9u\",\"name\":\"Beta\",\"createdAt\":\"2026-05-24T15:02:00.000Z\",\"updatedAt\":\"2026-05-24T15:02:00.000Z\",\"workflow\":[{\"id\":\"backlog\",\"name\":\"Backlog\",\"color\":\"#64748b\",\"category\":\"backlog\",\"order\":0},{\"id\":\"dev\",\"name\":\"In Dev\",\"color\":\"#3b82f6\",\"category\":\"active\",\"order\":1},{\"id\":\"done\",\"name\":\"Done\",\"color\":\"#22c55e\",\"category\":\"done\",\"order\":2}],\"snapshots\":[],\"settings\":{\"gridSortNewestFirst\":true,\"showWipWarnings\":true,\"metricsPeriod\":{\"kind\":\"all\"}},\"_version\":\"0.13.1\"}",
+    "cfd-lab-project-iR0nhMx4": "{\"id\":\"iR0nhMx4\",\"name\":\"Sample: 2-Week Sprint\",\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-05-24T15:00:00.000Z\",\"workflow\":[{\"id\":\"backlog\",\"name\":\"Backlog\",\"color\":\"#64748b\",\"category\":\"backlog\",\"order\":0},{\"id\":\"analysis\",\"name\":\"Analysis\",\"color\":\"#f59e0b\",\"category\":\"active\",\"wipLimit\":3,\"order\":1},{\"id\":\"dev\",\"name\":\"In Dev\",\"color\":\"#3b82f6\",\"category\":\"active\",\"wipLimit\":5,\"order\":2},{\"id\":\"review\",\"name\":\"Review\",\"color\":\"#8b5cf6\",\"category\":\"active\",\"wipLimit\":2,\"order\":3},{\"id\":\"done\",\"name\":\"Done\",\"color\":\"#22c55e\",\"category\":\"done\",\"order\":4}],\"snapshots\":[{\"date\":\"2026-01-01\",\"counts\":{\"backlog\":24,\"analysis\":0,\"dev\":0,\"review\":0,\"done\":0}},{\"date\":\"2026-01-02\",\"counts\":{\"backlog\":22,\"analysis\":2,\"dev\":0,\"review\":0,\"done\":0}},{\"date\":\"2026-01-03\",\"counts\":{\"backlog\":20,\"analysis\":2,\"dev\":2,\"review\":0,\"done\":0}},{\"date\":\"2026-01-04\",\"counts\":{\"backlog\":18,\"analysis\":3,\"dev\":2,\"review\":1,\"done\":0}},{\"date\":\"2026-01-05\",\"counts\":{\"backlog\":17,\"analysis\":2,\"dev\":3,\"review\":1,\"done\":1}},{\"date\":\"2026-01-08\",\"counts\":{\"backlog\":15,\"analysis\":2,\"dev\":4,\"review\":1,\"done\":2}},{\"date\":\"2026-01-09\",\"counts\":{\"backlog\":13,\"analysis\":3,\"dev\":3,\"review\":2,\"done\":3}},{\"date\":\"2026-01-10\",\"counts\":{\"backlog\":11,\"analysis\":2,\"dev\":4,\"review\":3,\"done\":4}},{\"date\":\"2026-01-11\",\"counts\":{\"backlog\":9,\"analysis\":3,\"dev\":4,\"review\":2,\"done\":6}},{\"date\":\"2026-01-12\",\"counts\":{\"backlog\":7,\"analysis\":2,\"dev\":5,\"review\":2,\"done\":8}},{\"date\":\"2026-01-15\",\"counts\":{\"backlog\":5,\"analysis\":2,\"dev\":4,\"review\":3,\"done\":10}},{\"date\":\"2026-01-16\",\"counts\":{\"backlog\":3,\"analysis\":3,\"dev\":3,\"review\":3,\"done\":12}},{\"date\":\"2026-01-17\",\"counts\":{\"backlog\":2,\"analysis\":2,\"dev\":4,\"review\":2,\"done\":14}},{\"date\":\"2026-01-18\",\"counts\":{\"backlog\":0,\"analysis\":2,\"dev\":3,\"review\":3,\"done\":16}}],\"settings\":{\"gridSortNewestFirst\":true,\"showWipWarnings\":true,\"metricsPeriod\":{\"kind\":\"all\"}},\"_version\":\"0.13.1\"}",
+    "spert_firstRun_seen": "true",
+    "spert_suppress_ls_warning": "true",
+    "spert_tos_accepted_version": "04-05-2026",
+    "spertcfd-active-project": "H9OBEkVo",
+    "spertcfd-storage-mode": "local"
+  },
+  "sessionStorage": {},
+  "writers": [
+    "src/contexts/project-list-context.tsx:100 (empty list on first mount seeds the sample project)",
+    "src/contexts/project-list-context.tsx:162 (createProject)",
+    "src/lib/local-storage-driver.ts:62",
+    "src/lib/storage.ts:52",
+    "src/contexts/project-list-context.tsx:217 (open)",
+    "src/lib/local-storage-driver.ts:103 (spertcfd-active-project)",
+    "src/contexts/active-project-context.tsx:115 (one day added)",
+    "src/components/first-run-banner.tsx:21",
+    "src/components/local-storage-warning-banner.tsx:29",
+    "src/lib/consent.ts:18 via src/contexts/auth-context.tsx:128 (consent modal accept)",
+    "src/lib/consent.ts:24 via src/contexts/auth-context.tsx:266 (before the popup)",
+    "src/contexts/auth-context.tsx:211 (Branch A, consent write succeeded)",
+    "src/contexts/storage-context.tsx:133 (switchMode('local'))"
+  ],
+  "minted": {
+    "H9OBEkVo": "Alpha (nanoid, minted by createProject)",
+    "HpP3MO9u": "Beta (nanoid, minted by createProject)",
+    "iR0nhMx4": "sample project (minted on first mount)"
+  },
+  "notes": []
+}

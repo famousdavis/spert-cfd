@@ -179,6 +179,9 @@ export interface StorageDriver {
   /** Stop the listeners. The save queue goes on until `endSession`. */
   dispose?(): void;
 
+  /** Cloud only: whole projects, as the server's last answer to a list read had them; null before the first. */
+  accountRows?(): Project[] | null;
+
   /** Delete a project by ID. */
   deleteProject(id: string): Promise<void>;
 

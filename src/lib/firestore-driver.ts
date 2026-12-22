@@ -40,12 +40,12 @@ import type {
 import {
   PROJECTS_COL,
   SETTINGS_COL,
-  stripUndefined,
+  newProjectData,
   appendChangeLogEntry,
 } from './firestore-helpers';
 import { validateProjectData } from './storage';
 import { runCloudTransaction } from './cloud-transaction';
-import { LS_ACTIVE_PROJECT, DEBOUNCE_CLOUD_MS, SCHEMA_VERSION } from './constants';
+import { LS_ACTIVE_PROJECT, DEBOUNCE_CLOUD_MS } from './constants';
 import { DATA_VERSION } from './migrations';
 import { callRevokeInvite, callResendInvite } from './callables';
 import { normalizeUpdatedAt } from './updated-at';
@@ -984,9 +984,13 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
     return toListItem(id, x.changes.size && x.shown ? { ...data, name: x.shown.name } : data, uid);
   }
 
+  /** The last list the server answered. */
+  let lastList: QuerySnapshot | null = null;
+
   /** The entries of a list read or delivery, in the person's order. */
   async function listOf(snap: QuerySnapshot): Promise<ProjectListItem[]> {
     const projects: ProjectListItem[] = [];
+    lastList = snap;
     // The owner comes with the document, so list consumers (and the
     // spert:models-changed listeners) need no read per project to know whether
     // it is theirs (Lessons 38, 49).
@@ -1168,6 +1172,11 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
       return listOf(await getDocsFromServer(membershipQuery()));
     },
 
+    // One with a write of this page still out is no evidence of what the account holds.
+    accountRows: () => lastList && lastList.docs
+      .filter((d) => !d.metadata.hasPendingWrites)
+      .map((d) => mapDataToProject(d.id, d.data(), ignoreSetAside)),
+
     // ── Project CRUD ──────────────────────────────────────
 
     async loadProject(id: string): Promise<Project | null> {
@@ -1191,22 +1200,7 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
         actor: uid,
       };
 
-      const docData = stripUndefined({
-        name: project.name,
-        createdAt: project.createdAt,
-        updatedAt: now,
-        workflow: project.workflow,
-        snapshots: project.snapshots,
-        settings: project.settings,
-        _version: DATA_VERSION,
-        // Cloud metadata — only set by createProject
-        owner: uid,
-        members: { [uid]: 'owner' },
-        schemaVersion: SCHEMA_VERSION,
-        // Fingerprinting
-        _originRef: uid,
-        _changeLog: appendChangeLogEntry(project._changeLog, changeLogEntry),
-      });
+      const docData = newProjectData(uid, project, now, appendChangeLogEntry(project._changeLog, changeLogEntry));
 
       // Registered in the same synchronous run as createProject() is called,
       // so a read issued straight after it returns already sees the create.

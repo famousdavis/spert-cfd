@@ -1,0 +1,19 @@
+{
+  "release": "v0.20.2",
+  "commit": "6a4211fcc2ee8387ad8da09edb7bcde01f794a82",
+  "state": "6-invite-link-no-local",
+  "localStorage": {
+    "spertcfd-invite-cloud-pending": "true"
+  },
+  "sessionStorage": {
+    "spert:pendingInviteToken": "tokSynthetic0001"
+  },
+  "writers": [
+    "src/lib/invite-capture.ts:65",
+    "src/hooks/use-invitation-landing.ts:22",
+    "src/hooks/use-invitation-landing.ts:149"
+  ],
+  "notes": [
+    "URL /?invite=tokSynthetic0001, signed out, Firebase configured (mock), localProjectCount 0; the hook strips ?invite= via router.replace"
+  ]
+}

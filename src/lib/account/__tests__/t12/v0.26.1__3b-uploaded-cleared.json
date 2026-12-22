@@ -1,0 +1,72 @@
+{
+  "release": "v0.26.1",
+  "commit": "0982ad7873e3761402cbde468c9b5c56d140b97a",
+  "state": "3b-uploaded-cleared",
+  "localStorage": {
+    "cfd-lab": "{\"version\":\"0.26.1\",\"activeProjectId\":null,\"projectIds\":[]}",
+    "spert-theme": "dark",
+    "spert_firstRun_seen": "true",
+    "spert_suppress_ls_warning": "true",
+    "spert_tos_accepted_version": "10-26-2026",
+    "spertcfd-active-project": "X4zJoThq",
+    "spertcfd-has-uploaded-to-cloud": "true",
+    "spertcfd-project-prefs": "{\"Mm8dGpzl\":{\"color\":\"teal\"},\"JqG9La1S\":{\"archived\":true}}",
+    "spertcfd-storage-mode": "cloud"
+  },
+  "sessionStorage": {},
+  "writers": [
+    "src/contexts/project-list-context.tsx:385 (createProject)",
+    "src/lib/local-storage-driver.ts:72",
+    "src/lib/storage.ts:52",
+    "src/contexts/project-list-context.tsx:518 (open)",
+    "src/lib/local-storage-driver.ts:126 (spertcfd-active-project)",
+    "src/contexts/active-project-context.tsx:223 (one day added)",
+    "src/lib/local-storage-driver.ts:173 -> src/lib/local-prefs.ts:45",
+    "src/lib/theme.ts:87 (header switch -> Dark)",
+    "src/components/first-run-banner.tsx:21",
+    "src/components/local-warning-setting.tsx:29",
+    "src/lib/consent.ts:18 via src/contexts/auth-context.tsx:129 (consent modal accept)",
+    "src/lib/consent.ts:24 via src/contexts/auth-context.tsx:240 (before the popup)",
+    "src/contexts/auth-context.tsx:182 (Branch A, consent write succeeded)",
+    "src/components/cloud-migration-flow.tsx:108 (upload reads each project; readAs from readProjectText after the read)",
+    "src/lib/cloud-migration.ts:49 via src/components/cloud-migration-flow.tsx:119",
+    "src/components/cloud-migration-flow.tsx:127",
+    "src/lib/cloud-migration.ts:159 via src/components/cloud-migration-flow.tsx:130",
+    "src/contexts/storage-context.tsx:162 (switchMode('cloud'))",
+    "src/lib/firestore-driver.ts:789 (cloud driver setActiveProjectId('X4zJoThq'), via src/contexts/project-list-context.tsx:518)"
+  ],
+  "minted": {
+    "Mm8dGpzl": "Alpha (nanoid, minted by createProject)",
+    "JqG9La1S": "Beta (nanoid, minted by createProject)",
+    "X4zJoThq": "cloud id for \"Alpha\" (re-id: nanoid minted by migrateLocalToCloud after permission-denied)",
+    "iMSWfLGw": "cloud id for \"Beta\" (re-id: nanoid minted by migrateLocalToCloud after permission-denied)"
+  },
+  "upload": [
+    {
+      "cloudId": "X4zJoThq",
+      "name": "Alpha",
+      "changeLog": [
+        {
+          "action": "uploaded",
+          "timestamp": "2026-12-17T15:05:00.000Z",
+          "actor": "uidEditor02"
+        }
+      ]
+    },
+    {
+      "cloudId": "iMSWfLGw",
+      "name": "Beta",
+      "changeLog": [
+        {
+          "action": "uploaded",
+          "timestamp": "2026-12-17T15:05:00.000Z",
+          "actor": "uidEditor02"
+        }
+      ]
+    }
+  ],
+  "cloudDocWrites": 4,
+  "notes": [
+    "cloud driver for createProject is a recording fake: the real firestore-driver writes no localStorage in createProject (its only localStorage use is the active-project get/set/remove)"
+  ]
+}

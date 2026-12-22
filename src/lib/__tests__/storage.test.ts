@@ -77,6 +77,7 @@ describe('readProjectText and parseProjectText', () => {
   it.each([['not JSON', '{'], ['null', 'null'], ['an old version with no days', '{"name":"x","_version":"0.1.0"}']])('%s reads as null, and stays as it is', (_what, bad) => {
     store[key] = bad;
     expect(parseProjectText(readProjectText('p1')!)).toBeNull();
+    expect(loadProject('p1')).toBeNull(); // v0.27.0: it rewrote the last one
     expect(store[key]).toBe(bad);
   });
 

@@ -1,0 +1,35 @@
+{
+  "release": "v0.4.7",
+  "commit": "a23c4321b9a7568b9eff53fc71c328bf32aa9bed",
+  "state": "2p-signed-in-local-pending",
+  "localStorage": {
+    "cfd-lab": "{\"version\":\"0.4.6\",\"activeProjectId\":\"yMQEv3vL\",\"projectIds\":[\"e1sBM1ui\",\"yMQEv3vL\",\"5uyL-LuV\"]}",
+    "cfd-lab-project-5uyL-LuV": "{\"id\":\"5uyL-LuV\",\"name\":\"Beta\",\"createdAt\":\"2026-04-01T15:02:00.000Z\",\"updatedAt\":\"2026-04-01T15:02:00.000Z\",\"workflow\":[{\"id\":\"backlog\",\"name\":\"Backlog\",\"color\":\"#64748b\",\"category\":\"backlog\",\"order\":0},{\"id\":\"dev\",\"name\":\"In Dev\",\"color\":\"#3b82f6\",\"category\":\"active\",\"order\":1},{\"id\":\"done\",\"name\":\"Done\",\"color\":\"#22c55e\",\"category\":\"done\",\"order\":2}],\"snapshots\":[],\"settings\":{\"gridSortNewestFirst\":true,\"showWipWarnings\":true,\"metricsPeriod\":{\"kind\":\"all\"}},\"_version\":\"0.4.6\"}",
+    "cfd-lab-project-e1sBM1ui": "{\"id\":\"e1sBM1ui\",\"name\":\"Sample: 2-Week Sprint\",\"createdAt\":\"2024-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-04-01T15:00:00.000Z\",\"workflow\":[{\"id\":\"backlog\",\"name\":\"Backlog\",\"color\":\"#64748b\",\"category\":\"backlog\",\"order\":0},{\"id\":\"analysis\",\"name\":\"Analysis\",\"color\":\"#f59e0b\",\"category\":\"active\",\"wipLimit\":3,\"order\":1},{\"id\":\"dev\",\"name\":\"In Dev\",\"color\":\"#3b82f6\",\"category\":\"active\",\"wipLimit\":5,\"order\":2},{\"id\":\"review\",\"name\":\"Review\",\"color\":\"#8b5cf6\",\"category\":\"active\",\"wipLimit\":2,\"order\":3},{\"id\":\"done\",\"name\":\"Done\",\"color\":\"#22c55e\",\"category\":\"done\",\"order\":4}],\"snapshots\":[{\"date\":\"2024-01-01\",\"counts\":{\"backlog\":24,\"analysis\":0,\"dev\":0,\"review\":0,\"done\":0}},{\"date\":\"2024-01-02\",\"counts\":{\"backlog\":22,\"analysis\":2,\"dev\":0,\"review\":0,\"done\":0}},{\"date\":\"2024-01-03\",\"counts\":{\"backlog\":20,\"analysis\":2,\"dev\":2,\"review\":0,\"done\":0}},{\"date\":\"2024-01-04\",\"counts\":{\"backlog\":18,\"analysis\":3,\"dev\":2,\"review\":1,\"done\":0}},{\"date\":\"2024-01-05\",\"counts\":{\"backlog\":17,\"analysis\":2,\"dev\":3,\"review\":1,\"done\":1}},{\"date\":\"2024-01-08\",\"counts\":{\"backlog\":15,\"analysis\":2,\"dev\":4,\"review\":1,\"done\":2}},{\"date\":\"2024-01-09\",\"counts\":{\"backlog\":13,\"analysis\":3,\"dev\":3,\"review\":2,\"done\":3}},{\"date\":\"2024-01-10\",\"counts\":{\"backlog\":11,\"analysis\":2,\"dev\":4,\"review\":3,\"done\":4}},{\"date\":\"2024-01-11\",\"counts\":{\"backlog\":9,\"analysis\":3,\"dev\":4,\"review\":2,\"done\":6}},{\"date\":\"2024-01-12\",\"counts\":{\"backlog\":7,\"analysis\":2,\"dev\":5,\"review\":2,\"done\":8}},{\"date\":\"2024-01-15\",\"counts\":{\"backlog\":5,\"analysis\":2,\"dev\":4,\"review\":3,\"done\":10}},{\"date\":\"2024-01-16\",\"counts\":{\"backlog\":3,\"analysis\":3,\"dev\":3,\"review\":3,\"done\":12}},{\"date\":\"2024-01-17\",\"counts\":{\"backlog\":2,\"analysis\":2,\"dev\":4,\"review\":2,\"done\":14}},{\"date\":\"2024-01-18\",\"counts\":{\"backlog\":0,\"analysis\":2,\"dev\":3,\"review\":3,\"done\":16}}],\"settings\":{\"gridSortNewestFirst\":true,\"showWipWarnings\":true,\"metricsPeriod\":{\"kind\":\"all\"}},\"_version\":\"0.4.6\"}",
+    "cfd-lab-project-yMQEv3vL": "{\"id\":\"yMQEv3vL\",\"name\":\"Alpha\",\"createdAt\":\"2026-04-01T15:01:00.000Z\",\"updatedAt\":\"2026-04-01T15:04:00.000Z\",\"workflow\":[{\"id\":\"backlog\",\"name\":\"Backlog\",\"color\":\"#64748b\",\"category\":\"backlog\",\"order\":0},{\"id\":\"dev\",\"name\":\"In Dev\",\"color\":\"#3b82f6\",\"category\":\"active\",\"order\":1},{\"id\":\"done\",\"name\":\"Done\",\"color\":\"#22c55e\",\"category\":\"done\",\"order\":2}],\"snapshots\":[{\"date\":\"2026-01-05\",\"counts\":{\"backlog\":12,\"dev\":3,\"done\":5}}],\"settings\":{\"gridSortNewestFirst\":true,\"showWipWarnings\":true,\"metricsPeriod\":{\"kind\":\"all\"}},\"_version\":\"0.4.6\"}",
+    "spert_firstRun_seen": "true",
+    "spert_tos_accepted_version": "03-31-2026",
+    "spert_tos_write_pending": "true"
+  },
+  "sessionStorage": {},
+  "writers": [
+    "src/contexts/project-list-context.tsx:81 (empty list on first mount seeds the sample project)",
+    "src/contexts/project-list-context.tsx:106 (createProject)",
+    "src/lib/storage.ts:79",
+    "src/lib/storage.ts:52",
+    "src/contexts/project-list-context.tsx:156 (open)",
+    "src/contexts/active-project-context.tsx:101 (one day added)",
+    "src/components/first-run-banner.tsx:21",
+    "src/lib/consent.ts:18 via src/contexts/auth-context.tsx:100 (consent modal accept)",
+    "src/lib/consent.ts:24 via src/contexts/auth-context.tsx:165 (before the popup)"
+  ],
+  "minted": {
+    "yMQEv3vL": "Alpha (nanoid, minted by createProject)",
+    "5uyL-LuV": "Beta (nanoid, minted by createProject)",
+    "e1sBM1ui": "sample project (minted on first mount)"
+  },
+  "notes": [
+    "no storage mode in this release (spertcfd-storage-mode first appears v0.7.3): mode key n/a",
+    "pending flag left: the popup was closed (all releases) or, v0.13+, the consent write failed (auth-context leaves it for the next sign-in)"
+  ]
+}

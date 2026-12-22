@@ -1,0 +1,23 @@
+{
+  "release": "v0.25.8",
+  "commit": "d87c6e4d3a44e4c76ab200af315d8033a22aa0b1",
+  "state": "4a-cloud-pending-zero-local",
+  "localStorage": {
+    "spert_tos_accepted_version": "10-26-2026",
+    "spertcfd-active-project": "cloudP01",
+    "spertcfd-storage-mode": "cloud"
+  },
+  "sessionStorage": {},
+  "writers": [
+    "src/lib/consent.ts:18 via src/contexts/auth-context.tsx:129 (consent modal accept)",
+    "src/lib/consent.ts:24 via src/contexts/auth-context.tsx:240 (before the popup)",
+    "src/contexts/auth-context.tsx:182 (Branch A, consent write succeeded)",
+    "src/components/cloud-migration-flow.tsx:86 (no local projects: straight to switchMode('cloud'), no has-uploaded key)",
+    "src/contexts/storage-context.tsx:162 (switchMode('cloud'))",
+    "src/lib/firestore-driver.ts:789 (cloud driver setActiveProjectId('cloudP01'), via src/contexts/project-list-context.tsx:518)"
+  ],
+  "minted": {
+    "cloudP01": "synthetic cloud project id (fixed)"
+  },
+  "notes": []
+}

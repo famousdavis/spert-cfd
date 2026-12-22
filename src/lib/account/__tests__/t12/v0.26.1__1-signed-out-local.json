@@ -1,0 +1,32 @@
+{
+  "release": "v0.26.1",
+  "commit": "0982ad7873e3761402cbde468c9b5c56d140b97a",
+  "state": "1-signed-out-local",
+  "localStorage": {
+    "cfd-lab": "{\"version\":\"0.26.1\",\"activeProjectId\":null,\"projectIds\":[\"rlRygKJr\",\"BI_fIujA\"]}",
+    "cfd-lab-project-BI_fIujA": "{\"id\":\"BI_fIujA\",\"name\":\"Beta\",\"createdAt\":\"2026-12-17T15:02:00.000Z\",\"updatedAt\":\"2026-12-17T15:02:00.000Z\",\"workflow\":[{\"id\":\"backlog\",\"name\":\"Backlog\",\"color\":\"#64748b\",\"category\":\"backlog\",\"order\":0},{\"id\":\"dev\",\"name\":\"In Dev\",\"color\":\"#3b82f6\",\"category\":\"active\",\"order\":1},{\"id\":\"done\",\"name\":\"Done\",\"color\":\"#22c55e\",\"category\":\"done\",\"order\":2}],\"snapshots\":[],\"settings\":{\"gridSortNewestFirst\":true,\"showWipWarnings\":true,\"metricsPeriod\":{\"kind\":\"all\"}},\"_version\":\"0.26.1\"}",
+    "cfd-lab-project-rlRygKJr": "{\"id\":\"rlRygKJr\",\"name\":\"Alpha\",\"createdAt\":\"2026-12-17T15:01:00.000Z\",\"updatedAt\":\"2026-12-17T15:04:00.000Z\",\"workflow\":[{\"id\":\"backlog\",\"name\":\"Backlog\",\"color\":\"#64748b\",\"category\":\"backlog\",\"order\":0},{\"id\":\"dev\",\"name\":\"In Dev\",\"color\":\"#3b82f6\",\"category\":\"active\",\"order\":1},{\"id\":\"done\",\"name\":\"Done\",\"color\":\"#22c55e\",\"category\":\"done\",\"order\":2}],\"snapshots\":[{\"date\":\"2026-01-05\",\"counts\":{\"backlog\":12,\"dev\":3,\"done\":5}}],\"settings\":{\"gridSortNewestFirst\":true,\"showWipWarnings\":true,\"metricsPeriod\":{\"kind\":\"all\"}},\"_version\":\"0.26.1\"}",
+    "spert-theme": "dark",
+    "spert_firstRun_seen": "true",
+    "spert_suppress_ls_warning": "true",
+    "spertcfd-active-project": "rlRygKJr",
+    "spertcfd-project-prefs": "{\"rlRygKJr\":{\"color\":\"teal\"},\"BI_fIujA\":{\"archived\":true}}"
+  },
+  "sessionStorage": {},
+  "writers": [
+    "src/contexts/project-list-context.tsx:385 (createProject)",
+    "src/lib/local-storage-driver.ts:72",
+    "src/lib/storage.ts:52",
+    "src/contexts/project-list-context.tsx:518 (open)",
+    "src/lib/local-storage-driver.ts:126 (spertcfd-active-project)",
+    "src/contexts/active-project-context.tsx:223 (one day added)",
+    "src/lib/local-storage-driver.ts:173 -> src/lib/local-prefs.ts:45",
+    "src/lib/theme.ts:87 (header switch -> Dark)",
+    "src/components/first-run-banner.tsx:21",
+    "src/components/local-warning-setting.tsx:29"
+  ],
+  "minted": {
+    "rlRygKJr": "Alpha (nanoid, minted by createProject)",
+    "BI_fIujA": "Beta (nanoid, minted by createProject)"
+  }
+}

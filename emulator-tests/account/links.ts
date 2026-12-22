@@ -52,6 +52,7 @@ abstract class Link {
 export class CutLink extends Link {
   private isUp = true
   private deaf = false
+  private losing = ''
   constructor() { super(4) }
 
   /** Every connection is dropped, and new ones are refused. */
@@ -62,19 +63,28 @@ export class CutLink extends Link {
   up() {
     this.isUp = true
     this.deaf = false
+    this.losing = ''
   }
   /** What was sent arrives, its answer does not, and then the link is down. */
   loseAnswer() {
     this.deaf = true
     setTimeout(() => this.down(), 300)
   }
+  /** The same, from the moment `text` goes to the server. */
+  loseAnswerTo(text: string) { this.losing = text }
   protected accept(client: net.Socket) {
     if (!this.isUp) {
       client.destroy()
       return
     }
     const server = this.connect(client, (end) => end())
-    client.on('data', (data) => server.write(data))
+    client.on('data', (data) => {
+      if (this.losing && data.includes(this.losing)) {
+        this.losing = ''
+        this.loseAnswer()
+      }
+      server.write(data)
+    })
     server.on('data', (data) => { if (!this.deaf) client.write(data) })
   }
 }

@@ -1,0 +1,30 @@
+{
+  "release": "v0.20.2",
+  "commit": "6a4211fcc2ee8387ad8da09edb7bcde01f794a82",
+  "state": "1-signed-out-local",
+  "localStorage": {
+    "cfd-lab": "{\"version\":\"0.20.2\",\"activeProjectId\":null,\"projectIds\":[\"w6vNJErK\",\"smBA16o3\"]}",
+    "cfd-lab-project-smBA16o3": "{\"id\":\"smBA16o3\",\"name\":\"Beta\",\"createdAt\":\"2026-11-22T15:02:00.000Z\",\"updatedAt\":\"2026-11-22T15:02:00.000Z\",\"workflow\":[{\"id\":\"backlog\",\"name\":\"Backlog\",\"color\":\"#64748b\",\"category\":\"backlog\",\"order\":0},{\"id\":\"dev\",\"name\":\"In Dev\",\"color\":\"#3b82f6\",\"category\":\"active\",\"order\":1},{\"id\":\"done\",\"name\":\"Done\",\"color\":\"#22c55e\",\"category\":\"done\",\"order\":2}],\"snapshots\":[],\"settings\":{\"gridSortNewestFirst\":true,\"showWipWarnings\":true,\"metricsPeriod\":{\"kind\":\"all\"}},\"_version\":\"0.20.2\"}",
+    "cfd-lab-project-w6vNJErK": "{\"id\":\"w6vNJErK\",\"name\":\"Alpha\",\"createdAt\":\"2026-11-22T15:01:00.000Z\",\"updatedAt\":\"2026-11-22T15:04:00.000Z\",\"workflow\":[{\"id\":\"backlog\",\"name\":\"Backlog\",\"color\":\"#64748b\",\"category\":\"backlog\",\"order\":0},{\"id\":\"dev\",\"name\":\"In Dev\",\"color\":\"#3b82f6\",\"category\":\"active\",\"order\":1},{\"id\":\"done\",\"name\":\"Done\",\"color\":\"#22c55e\",\"category\":\"done\",\"order\":2}],\"snapshots\":[{\"date\":\"2026-01-05\",\"counts\":{\"backlog\":12,\"dev\":3,\"done\":5}}],\"settings\":{\"gridSortNewestFirst\":true,\"showWipWarnings\":true,\"metricsPeriod\":{\"kind\":\"all\"}},\"_version\":\"0.20.2\"}",
+    "spert-theme": "dark",
+    "spert_firstRun_seen": "true",
+    "spert_suppress_ls_warning": "true",
+    "spertcfd-active-project": "w6vNJErK"
+  },
+  "sessionStorage": {},
+  "writers": [
+    "src/contexts/project-list-context.tsx:340 (createProject)",
+    "src/lib/local-storage-driver.ts:65",
+    "src/lib/storage.ts:52",
+    "src/contexts/project-list-context.tsx:407 (open)",
+    "src/lib/local-storage-driver.ts:119 (spertcfd-active-project)",
+    "src/contexts/active-project-context.tsx:217 (one day added)",
+    "src/lib/theme.ts:87 (header switch -> Dark)",
+    "src/components/first-run-banner.tsx:22",
+    "src/components/local-warning-setting.tsx:29"
+  ],
+  "minted": {
+    "w6vNJErK": "Alpha (nanoid, minted by createProject)",
+    "smBA16o3": "Beta (nanoid, minted by createProject)"
+  }
+}
