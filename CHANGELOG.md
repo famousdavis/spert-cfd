@@ -2,6 +2,13 @@
 
 All notable changes to SPERT® CFD are documented here.
 
+## v0.27.2 — The CSV import warns you before it changes a count (December 23, 2026)
+
+- **The CSV import now tells you when it can't read a count as written.** A blank, a negative number, or a number written as "1,234" is stored as something else, and until now nothing said so. The last step lists each one with the number that will be stored.
+- **It also tells you when a file leaves out one of your workflow states.** That state becomes 0 on every imported date. If your project has counts there now, they are listed before you import.
+- What gets imported has not changed, and you can still import a file that has warnings.
+- The message for a file that is too large now gives the right limit, 5 MB. It said 1 MB.
+
 ## v0.27.1 - Clearer links on the About page (December 22, 2026)
 
 - Screen readers now read the guide's link on the About page clearly: "Open PDF (Quick Reference Guide, opens in a new tab)". Before, it had a stray space and a colon in the middle.

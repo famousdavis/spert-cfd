@@ -94,3 +94,49 @@ admin tool's campaign record is `spert-admin-tool/ACCOUNT-DELETION-SHARED-PROJEC
 - **Why it waited:** it is outside v0.25.2's scope, and one sighting is too little to tell its cause.
 - **Suggested fix:** in that test, await the refused create's follow-up (the order write) before the test ends. Or
   have `closeClients` wait for each client's pending writes (`waitForPendingWrites`) before `terminate`.
+
+## From the CSV import warnings (v0.27.2)
+
+Found while v0.27.2 made the CSV import say when it stores a count the file does not (2026-12-23), and left out of
+that release because its scope was to warn about counts and change nothing that is stored. All four were there before it.
+The first two are pinned by `src/lib/__tests__/csv-stored-values.test.ts`, so a fix changes that file on purpose.
+
+### Two rows with the same date: the last wins without a word
+
+- **What:** when a file has two rows for one date, the last one is stored and the earlier ones are dropped. Nothing says
+  so, and every one of them is counted in "N rows to import" (and in "N existing snapshots will be overwritten").
+- **Where:** `applyCSVImport` in `src/lib/csv.ts`; the last wins in `mergeSnapshots` (`src/lib/dates.ts`).
+- **What was measured (2026-12-23):** rows for `2026-10-08` and `10/8/2026` store one snapshot, the second row's.
+- **Why it waited:** outside v0.27.2's scope. The words need the owner's approval.
+- **Suggested fix:** count the dates, not the rows, and list the repeated dates on the last step.
+
+### Two columns mapped to one state: the last wins without a word
+
+- **What:** the mapping step lets two columns be mapped to the same state. The right-hand one is stored, even when its
+  cell is blank and the other's is not.
+- **Where:** `applyCSVImport` in `src/lib/csv.ts`; `mappingValid` in `src/components/grid/csv-import-modal.tsx`, which
+  checks for one Date column only.
+- **What was measured (2026-12-23):** with both columns mapped to In Dev, `5` then `abc` stores 0. v0.27.2 warns about
+  the `abc`, but not that the `5` was passed over.
+- **Why it waited:** outside v0.27.2's scope. The words need the owner's approval.
+- **Suggested fix:** treat it like a second Date column: say so on the mapping step, and keep Next disabled.
+
+### The dialog accepts `.tsv` files, but the parser splits only on commas
+
+- **What:** a tab-separated file is accepted, then read as one column, so there is nothing sensible to map.
+- **Where:** `ACCEPTED_FILE` and the file input's `accept` in `src/components/grid/csv-import-modal.tsx`; `parseCSV` in
+  `src/lib/csv.ts`.
+- **What was measured (2026-12-23):** a tab-separated header `Date`, `Backlog` parses to one column holding both names and
+  the tab.
+- **Why it waited:** outside v0.27.2's scope, which left `parseCSV` alone.
+- **Suggested fix:** split on tabs when the header row has a tab and no comma, or stop accepting `.tsv`.
+
+### A quoted cell containing a line break is split into two rows
+
+- **What:** CSV allows a line break inside a quoted cell (a note, say). The parser splits the file into lines before it
+  looks at quotes, so that row becomes two, and the counts after the break are not read with their date.
+- **Where:** `parseCSV` in `src/lib/csv.ts`, its first line.
+- **What was measured (2026-12-23):** `2026-10-08,"a⏎b",5` parses to two rows, `2026-10-08,a` and `"b,5"`; the second is
+  then skipped for its date, and the first stores a 0 (which v0.27.2 now reports).
+- **Why it waited:** outside v0.27.2's scope, which left `parseCSV` alone.
+- **Suggested fix:** read the whole text one character at a time and end a row only at a line break outside quotes.
