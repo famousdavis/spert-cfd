@@ -405,7 +405,7 @@ describe('the notices', () => {
     const [banner] = alerts();
     expect([...banner.querySelectorAll('p')].map(read)).toEqual([
       'Your AI assistant may still be connected.',
-      'SPERT® CFD could not reach the server to end your Connect AI session. Until it does, a paired AI assistant can still read the last copy of your project. SPERT® CFD keeps trying whenever you are online, and you can retry now with Try again. Otherwise the session ends on its own within 7 days.',
+      'SPERT® CFD could not reach the server to end your Connect AI session. Until it does, a paired AI assistant can still read the last copy of your project. SPERT® CFD keeps trying whenever you are online, and you can retry now with Try again. Otherwise, within 7 days the assistant can no longer read your project.',
     ]);
     expect(banner.className).toBe('sf-notice sf-notice--caution');
     expect(banner.parentElement!.lastElementChild).toBe(banner); // after the account's

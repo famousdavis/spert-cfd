@@ -39,7 +39,7 @@ export function ConnectAiEndingBanner() {
         <p>
           {APP_NAME} could not reach the server to end your Connect AI session. Until it does, a paired AI assistant can
           still read the last copy of your project. {APP_NAME} keeps trying whenever you are online, and you can retry now
-          with Try again. Otherwise the session ends on its own within 7 days.
+          with Try again. Otherwise, within 7 days the assistant can no longer read your project.
         </p>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
