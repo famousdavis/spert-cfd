@@ -189,10 +189,11 @@ async function waitForAi(ending: Promise<void>): Promise<boolean> {
 }
 
 async function endByChoice(how: 'keep' | 'anyway', keepInvite: boolean): Promise<void> {
-  // The assistant's connection first, while the account's session is still whole (v0.28.0). Without one, no wait.
+  // ⚠️ Before the wait: an ending that comes during it leaves the invitation, for the next person here to meet.
+  if (!keepInvite) clearPendingInviteToken();
+  // The assistant's connection next, while the account's session is still whole (v0.28.0). Without one, no wait.
   const ending = endAi();
   if (ending && !(await waitForAi(ending))) return;
-  if (!keepInvite) clearPendingInviteToken();
   const { refused } = endSession(how, 'browser');
   patchSession({
     dialogOpen: false,

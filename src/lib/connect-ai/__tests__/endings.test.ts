@@ -212,7 +212,23 @@ describe('a sign-out by choice', () => {
     expect(tab.getSession().notice).toMatchObject({ kind: 'elsewhere' });
   });
 
-  it('an edit made during the wait is saved, and not sent to the assistant', async () => {
+  it('the invitation is gone before the wait: another ending during it would leave it for the next person', async () => {
+    const tab = await inAccount();
+    sessionStorage.setItem('spert:pendingInviteToken', 'tok');
+    relay().answers = 'silent';
+    const out = tab.signOutByChoice();
+    await pass(1_000);
+    expect(tab.getSession().signingOut).toBe(true);
+    world().report(null);
+    await settle();
+    await pass(3_000);
+    await out;
+    expect(tab.getSession()).toMatchObject({ status: 'signedOut', notice: { kind: 'elsewhere' } });
+    expect(sessionStorage.getItem('spert:pendingInviteToken')).toBeNull();
+  });
+
+  // A person cannot edit then: the Account window is open and busy. This is about the driver.
+  it('the driver still saves a change it is given during the wait, and the assistant is not sent it', async () => {
     const tab = await inAccount();
     relay().answers = 'silent';
     const before = relay().copies.length;
