@@ -441,7 +441,8 @@ session is created with `consentWrite: false`, which the rules let no browser ch
 **Endings:** Disconnect, in any tab; a sign-in; every ending of the account's session; the project deleted, archived, left or
 no longer shared, from any tab or device; and the server refusing the session. All go through `endAi()`: at once, the id is
 noted and the record goes, so nothing more is sent; then the copy is deleted and `teardownAiSession` called. A sign-out by
-choice waits for that at most 3 s, and does it before the account's own ending, while its Firestore instance still works; the
+choice waits for that at most 3 s, with the Account window open and busy so that nothing can be answered or edited meanwhile,
+and does it before the account's own ending, while its Firestore instance still works; the
 other endings of an account only make the call. With no session a sign-out waits for nothing.
 
 **When the server cannot be reached** the id stays noted, under a key of its own (`spertcfd-ai-ending:{id}`), and is tried again

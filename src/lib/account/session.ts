@@ -173,12 +173,19 @@ async function leaveFirebase(): Promise<void> {
   }
 }
 
-/** False: this life ended during the wait, and whatever ended it has done the rest. */
+/**
+ * At most 3 s for the server. False: something else ended the session meanwhile, and has done the rest.
+ *
+ * With an account settled the window is open and busy for as long: the question's buttons are gone, and nothing can be
+ * changed that this sign-out would lose. With none ("Continue without signing in" before the Terms were answered)
+ * there is neither, so nothing is shown; but the sign-in under way is over now, or it could still settle in the wait.
+ */
 async function waitForAi(ending: Promise<void>): Promise<boolean> {
-  const life = currentLife();
-  patchSession({ signingOut: true, question: null }); // answered: no second press during the wait
+  const shown = settled !== null;
+  const life = shown ? currentLife() : nextLife();
+  if (shown) patchSession({ signingOut: true, question: null, dialogOpen: true });
   await within(life, ending, AI_MS).catch(() => {});
-  return life.live();
+  return life.live() && (shown || getSession().status === 'restoring');
 }
 
 async function endByChoice(how: 'keep' | 'anyway', keepInvite: boolean): Promise<void> {

@@ -498,3 +498,161 @@ describe('in another tab', () => {
     expect(relay().sessions()).toEqual([]);
   });
 });
+
+describe('a sign-out by choice while an assistant is connected, with a server that never answers', () => {
+  const PROJECT = 'spertcfd_projects/team';
+  type App = Awaited<ReturnType<typeof loadApp>>;
+  const signedOutTimes = () => world().log.filter((l) => l === 'signOut').length;
+  const holds = () => Object.keys(localStorage).filter((k) => k.startsWith('spertcfd-acct:unsent:'));
+  const pressIfThere = (name: string) => {
+    for (const b of screen.queryAllByRole('button', { name })) fireEvent.click(b);
+  };
+
+  /**
+   * Ana's account, with a session of an earlier page load. `unread`: the server is asked for the Terms she accepted, and
+   * its answer is held until `world().release()`.
+   */
+  async function inAccount({ unread = false } = {}): Promise<App> {
+    accept();
+    localStorage.setItem('spertcfd-acct:hint', '1');
+    world().currentUser = person('ana');
+    putInAccount('ana', aProject('team', 'Team'));
+    const first = await openTab({ beside: false });
+    await first.open('team');
+    expect(await first.connect()).toBe('started');
+    first.close();
+    world().closePage();
+    relay().answers = 'silent';
+    world().log = [];
+    if (unread) {
+      localStorage.removeItem('spert_tos_accepted_version');
+      world().docs.set('users/ana', { tosVersion: '10-26-2026' });
+      world().holds = (what) => what === 'get users/ana';
+    }
+    return loadApp();
+  }
+  async function unsentChange(app: App): Promise<void> {
+    world().fails = (what) => (what.startsWith(`set ${PROJECT}`) ? 'unavailable' : undefined);
+    const { driver } = app.getSession();
+    const from = (await driver.loadProject('team'))!;
+    void driver.saveProject({ ...from, name: 'Unsent' }, from);
+    await pageSettles();
+  }
+  async function asked(): Promise<App> {
+    const app = await inAccount();
+    await unsentChange(app);
+    fireEvent.click(document.querySelector('[data-sf="chip"]')!);
+    await click('Sign out', dialog());
+    await pass(5_100);
+    expect(buttons()).toContain('Stay signed in');
+    return app;
+  }
+  /** The window of the wait: open, busy, and nothing in it to answer. */
+  function expectBusy(): void {
+    expect(dialogs()).toHaveLength(1);
+    expect(within(dialog()).getByRole('button', { name: 'Signing out…' })).toHaveProperty('disabled', true);
+    expect(within(dialog()).getByRole('button', { name: 'Close' })).toHaveProperty('disabled', true);
+    expect(buttons()).not.toContain('Stay signed in');
+    expect(buttons()).not.toContain('Sign out anyway');
+  }
+
+  const DURING: Array<[string, (app: App) => unknown]> = [
+    ['"Stay signed in"', (app) => { pressIfThere('Stay signed in'); void app.answerQuestion('stay'); }],
+    ['Escape', escape],
+    ['a press outside the window', () => fireEvent.mouseDown(screen.getByTestId('account-backdrop'))],
+    ['a second answer', (app) => { pressIfThere('Sign out anyway'); void app.answerQuestion('anyway'); void app.signOutByChoice(); }],
+  ];
+  describe.each([
+    ['Keep them in this browser and sign out', 1],
+    ['Sign out anyway', 0],
+  ])('answered "%s"', (answer, kept) => {
+    it.each(DURING)('%s during the wait changes nothing, and it runs once', async (_what, disturb) => {
+      const app = await asked();
+      await click(answer, dialog());
+      expectBusy();
+      await pass(1_000);
+      await act(async () => { await disturb(app); });
+      await pageSettles();
+      expectBusy();
+      expect(app.getSession().status).toBe('signedIn');
+      await pass(2_100);
+      expect(app.getSession()).toMatchObject({ status: 'signedOut', signingOut: false, dialogOpen: false });
+      expect(dialogs()).toHaveLength(0);
+      expect([holds().length, relay().teardowns().length, signedOutTimes()]).toEqual([kept, 1, 1]);
+    });
+  });
+
+  it('another ending during the wait leaves no busy window', async () => {
+    const app = await asked();
+    await click('Sign out anyway', dialog());
+    await pass(1_000);
+    world().report(null);
+    await pageSettles();
+    await pass(3_000);
+    expect(app.getSession()).toMatchObject({ status: 'signedOut', signingOut: false });
+    await escape();
+    expect(dialogs()).toHaveLength(0);
+  });
+
+  it('"Continue without signing in", with an account settled: the window opens for the wait, and closes', async () => {
+    const app = await inAccount({ unread: true });
+    await pass(8_100);
+    // The Terms are answered between the click and auth's own word that it is ready: the account settles.
+    let ready = () => {};
+    world().authReady = new Promise((r) => { ready = r; });
+    await click('Continue without signing in');
+    world().release();
+    await pageSettles();
+    expect(app.getSession()).toMatchObject({ status: 'signedIn', dialogOpen: false });
+    ready();
+    await pageSettles();
+    expectBusy();
+    await escape();
+    expectBusy();
+    await pass(3_100);
+    expect(app.getSession()).toMatchObject({ status: 'signedOut', signingOut: false, dialogOpen: false });
+    expect([dialogs().length, relay().teardowns().length, signedOutTimes()]).toEqual([0, 1, 1]);
+  });
+
+  describe('"Continue without signing in" before the Terms were answered', () => {
+    async function continued(): Promise<App> {
+      const app = await inAccount({ unread: true });
+      await pass(8_100);
+      await click('Continue without signing in');
+      expect(app.getSession().status).toBe('restoring');
+      expect(dialogs()).toHaveLength(0);
+      return app;
+    }
+
+    it('ends in this browser\'s projects, with no window', async () => {
+      const app = await continued();
+      await pass(3_100);
+      expect(app.getSession()).toMatchObject({ status: 'signedOut', signingOut: false, dialogOpen: false });
+      expect([dialogs().length, relay().teardowns().length, signedOutTimes()]).toEqual([0, 1, 1]);
+    });
+
+    it('the Terms answered during the wait sign nobody in', async () => {
+      const app = await continued();
+      await pass(1_000);
+      world().release();
+      await pageSettles();
+      expect(app.getSession().status).toBe('restoring');
+      await pass(2_100);
+      expect(app.getSession().status).toBe('signedOut');
+      expect(signedOutTimes()).toBe(1);
+    });
+
+    it('signed out elsewhere during the wait: the page shows this browser, and is not reset again', async () => {
+      const app = await continued();
+      await pass(1_000);
+      world().release();
+      world().report(null);
+      await pageSettles();
+      const { driver, status } = app.getSession();
+      expect(status).toBe('signedOut');
+      await pass(3_000);
+      expect(app.getSession()).toMatchObject({ status: 'signedOut', signingOut: false });
+      expect(app.getSession().driver).toBe(driver);
+    });
+  });
+});
