@@ -16,9 +16,9 @@ import { describe, it, expect } from 'vitest';
  */
 const SRC = join(process.cwd(), 'src');
 const FRAME = join(SRC, 'styles', 'spert-frame.css');
-// v0.27.0 (ACCT26): stylesheet v5, which adds the mark in running text (.sf-mark--inline).
-const MD5 = '75b9b3d3d26eedb13c7040a56ba7e74d';
-const VERSION = '"5"';
+// v0.27.1: stylesheet v6; here it keeps an About link's "↗" on the line of the link's last word.
+const MD5 = '5e1df0cf9cabc3494f80bef76188c4f1';
+const VERSION = '"6"';
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

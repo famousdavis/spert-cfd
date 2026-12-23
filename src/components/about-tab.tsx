@@ -160,7 +160,7 @@ export function AboutTab() {
               <a className="sf-guide-open" href={g.href} target="_blank" rel="noopener noreferrer">
                 Open PDF
                 <span aria-hidden="true"> ↗</span>
-                <span className="sf-sr">: {g.title} (opens in a new tab)</span>
+                <span className="sf-sr"> ({g.title}, opens in a new tab)</span>
               </a>
             </li>
           ))}
