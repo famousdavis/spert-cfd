@@ -18,7 +18,7 @@ import { callGeneratePairingCode, callTeardownAiSession } from '@/lib/callables'
 import { LS_PROJECT_PREFS } from '@/lib/constants';
 import { INDEX_KEY } from '@/lib/storage';
 import { readKey } from '@/lib/account/keys';
-import { endOnServer, failedEndings, noteEnding, onEndingsChange, retryEndings } from './ending';
+import { endOnServer, failedEndings, keepRetrying, noteEnding, onEndingsChange, retryEndings, stopRetrying } from './ending';
 import { hasLocks, tryLock, waitForLock, type LetGo } from './lock';
 import { feedFacts, pairedProject, type PageFacts } from './paired-project';
 import {
@@ -66,6 +66,7 @@ function show(): void {
   const record = readRecord();
   const phase = phaseOf(record);
   const endingFailed = failedEndings().some((id) => !dismissed.has(id));
+  if (active) keepRetrying();
   follows(phase === 'elsewhere' ? record : null);
   if (!record || phase === 'none' || phase === 'starting') patchAi({ phase, endingFailed, ...NO_SESSION });
   else patchAi({ phase, endingFailed, paired: pairedOf(record), openThere: readKey(OPEN_KEY) === record.id });
@@ -369,6 +370,7 @@ export function startConnectAi(): () => void {
     active = false;
     unsubscribe();
     onEndingsChange(() => {});
+    stopRetrying();
     window.removeEventListener('storage', stored);
     window.removeEventListener('online', online);
     window.removeEventListener('spert:project-access-revoked', revoked);

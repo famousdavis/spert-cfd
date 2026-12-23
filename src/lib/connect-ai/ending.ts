@@ -17,6 +17,8 @@ const ENDING_PREFIX = `${AI_PREFIX}ending:`;
 const LIMIT_MS = 10_000;
 /** How long the call waits for the copy's own delete: Functions may answer when Firestore does not. */
 const DELETE_MS = 1_500;
+/** While the page stays open: the time to the next try, after each failure in a row. */
+const AGAIN_MS = [30_000, 60_000, 5 * 60_000];
 
 /** An attempt that failed. A first one still under way is only noted: the banner waits for its answer. */
 const FAILED = 'failed';
@@ -57,20 +59,44 @@ async function tryToEnd(id: string, callOnly: boolean): Promise<boolean> {
     console.error('Connect AI: the session was not ended on the server:', codeOf(err));
     // Unless another tab has ended it meanwhile.
     if (readKey(ENDING_PREFIX + id) !== null) writeKey(ENDING_PREFIX + id, FAILED);
-    changed();
     return false;
   }
+}
+
+function end(id: string, callOnly = false): Promise<boolean> {
+  let ending = running.get(id);
+  if (!ending) {
+    ending = tryToEnd(id, callOnly).finally(() => {
+      running.delete(id);
+      changed();
+    });
+    running.set(id, ending);
+  }
+  return ending;
+}
+
+let again: ReturnType<typeof setTimeout> | undefined;
+let failures = 0;
+export function stopRetrying(): void {
+  clearTimeout(again);
+  again = undefined;
+  failures = 0;
+}
+
+/** Called at each change: while an ending is marked failed and none is under way, the next try is due. */
+export function keepRetrying(): void {
+  if (again !== undefined || running.size > 0 || failedEndings().length === 0) return;
+  again = setTimeout(() => {
+    again = undefined;
+    for (const id of failedEndings()) void end(id);
+  }, AGAIN_MS[Math.min(failures++, AGAIN_MS.length - 1)]);
 }
 
 /** End one session on the server. `callOnly`: the Firestore instance is about to end. True once the server has done it. */
 export function endOnServer(id: string, { callOnly = false } = {}): Promise<boolean> {
   noteEnding(id);
-  let ending = running.get(id);
-  if (!ending) {
-    ending = tryToEnd(id, callOnly).finally(() => running.delete(id));
-    running.set(id, ending);
-  }
-  return ending;
+  stopRetrying(); // the times start afresh
+  return end(id, callOnly);
 }
 
 /** At each page load, on `online`, and with "Try again". */

@@ -449,7 +449,8 @@ and does it before the account's own ending, while its Firestore instance still 
 other endings of an account only make the call. With no session a sign-out waits for nothing.
 
 **When the server cannot be reached** the id stays noted, under a key of its own (`spertcfd-ai-ending:{id}`), and is tried again
-at each page load, on `online`, and with "Try again". The banner shows only after an attempt has failed. "Dismiss" hides it for
+at each page load, on `online`, and with "Try again"; and, in each tab that stays open, 30 s after a failure, then after
+1 minute, then every 5 minutes. The banner shows only after an attempt has failed. "Dismiss" hides it for
 this page; the retries go on.
 
 ⚠️ The pairing code is in the panel's state and the copied prompt, and nowhere else: never in the store, in storage or in a log.

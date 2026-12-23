@@ -359,6 +359,107 @@ describe('when the server cannot be reached', () => {
     expect([relay().teardowns(), notes()]).toEqual([[id], []]);
   });
 
+  describe('while the page stays open and online', () => {
+    /** Answers when the calls went from now on, in seconds from the first. */
+    function times(): () => number[] {
+      const at: number[] = [];
+      const real = relay().call;
+      relay().call = (name, input) => { at.push(Date.now()); return real(name, input); };
+      return () => at.map((t) => (t - at[0]) / 1000);
+    }
+
+    it('it is tried again after 30 seconds, 1 minute more, and then every 5 minutes, also after Dismiss, until it is done', async () => {
+      const tab = await inBrowser();
+      relay().answers = 'no';
+      const at = times();
+      await tab.endAi();
+      tab.dismissEnding();
+      await pass(700_000);
+      expect(at()).toEqual([0, 30, 90, 390, 690]);
+      expect(tab.getAi().endingFailed).toBe(false);
+      relay().answers = 'yes';
+      await pass(300_000);
+      expect([relay().sessions(), notes()]).toEqual([[], []]);
+      const { length } = at();
+      await pass(3_600_000);
+      expect(at()).toHaveLength(length);
+    });
+
+    it('a server that never answers has its 10 seconds each time, and no try overtakes another', async () => {
+      const tab = await inBrowser();
+      relay().answers = 'silent';
+      const at = times();
+      void tab.endAi();
+      await pass(45_000);
+      await tab.open('p2'); // the page changes during the second try: the third still counts from its end
+      await pass(155_000);
+      expect(at()).toEqual([0, 40, 110]);
+      expect(tab.getAi().endingFailed).toBe(true);
+    });
+
+    it('after a sign-out elsewhere, which leaves the whole copy: gone with the first try that arrives', async () => {
+      const tab = await inAccount();
+      const { id } = relay();
+      relay().answers = 'no';
+      world().report(null);
+      await settle();
+      expect(tab.getSession().status).toBe('signedOut');
+      expect(relay().copyOf(id)).toMatchObject({ paired: { open: true } });
+      relay().answers = 'yes';
+      await pass(29_000);
+      expect(relay().copyOf(id)).toBeDefined();
+      await pass(1_000);
+      expect(relay().copyOf(id)).toBeUndefined();
+      expect([relay().sessions(), notes(), tab.getAi().endingFailed]).toEqual([[], [], false]);
+    });
+
+    it.each<[string, (tab: Tab) => unknown]>([
+      ['"Try again"', (tab) => tab.retryEnding()],
+      ['"online"', () => goOnline()],
+    ])('%s starts the times afresh', async (_what, act) => {
+      const tab = await inBrowser();
+      relay().answers = 'no';
+      await tab.endAi();
+      await pass(100_000); // the next try is 5 minutes away
+      const at = times();
+      await act(tab);
+      await pass(100_000);
+      expect(at()).toEqual([0, 30, 90]);
+    });
+
+    it('a second ending that succeeds does not stop the tries for the first', async () => {
+      const tab = await inBrowser();
+      const { id } = relay();
+      relay().answers = 'no';
+      await tab.endAi();
+      expect(await tab.connect()).toBe('started');
+      relay().answers = 'yes';
+      await tab.endAi();
+      expect(notes()).toEqual([id]);
+      await pass(30_000);
+      expect([relay().sessions(), notes()]).toEqual([[], []]);
+    });
+
+    it('the tab that failed closes: another one goes on, and a page that is gone tries nothing', async () => {
+      const tab = await inBrowser();
+      const other = await openTab();
+      relay().answers = 'no';
+      await tab.endAi();
+      tab.close();
+      relay().answers = 'yes';
+      await pass(30_000);
+      expect([relay().sessions(), other.getAi().endingFailed]).toEqual([[], false]);
+
+      expect(await other.connect()).toBe('started');
+      relay().answers = 'no';
+      await other.endAi();
+      other.close();
+      const before = relay().calls.length;
+      await pass(600_000);
+      expect(relay().calls).toHaveLength(before);
+    });
+  });
+
   it('several sessions are each ended', async () => {
     const tab = await inBrowser();
     const ids = [relay().id];
