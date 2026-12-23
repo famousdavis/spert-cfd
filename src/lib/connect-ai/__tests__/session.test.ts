@@ -66,7 +66,7 @@ describe('what is written', () => {
     expect(create.data.expiresAt.getTime() - Date.now()).toBe(7 * 24 * HOUR);
     expect(create.data.openProductId).toMatch(/^[\w-]{21}$/);
     expect(relay().copy!.paired.id).toBe(create.data.openProductId);
-    expect(JSON.stringify([create, relay().copy])).not.toContain('p1');
+    expect(JSON.stringify([create, relay().copy])).not.toContain('"p1"'); // in its quotes: a random id can hold "p1"
     expect(create.path.split('/')[1]).toMatch(/^[0-9a-f-]{36}$/);
   });
 
