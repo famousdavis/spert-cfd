@@ -5,7 +5,7 @@
 
 // What a session writes, when it sends, and when it is taken up again (v0.28.0).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { person, settle, world } from '@/lib/account/__tests__/fake-suite';
+import { firestore, person, settle, world } from '@/lib/account/__tests__/fake-suite';
 import { aProject, accept, putInAccount, putInBrowser } from '@/lib/account/__tests__/page-load';
 import { goOffline, goOnline, newRelay, relay } from './relay';
 import { closeTabs, openTab, pass, type Tab } from './tabs';
@@ -112,12 +112,20 @@ describe('what is written', () => {
     const code = await tab.newPairingCode();
     relay().assistant(relay().id, { tokenHash: 'SECRET-HASH' });
     await pass(40_000);
+    // The SDK's own errors can quote the document they refuse.
+    const refusal = Object.assign(new Error('refused: PROJECT-DATA'), { code: 'invalid-argument', data: 'PROJECT-DATA' });
+    firestore.setDoc.mockRejectedValueOnce(refusal);
+    await tab.edit({ name: 'Renamed' });
+    await pass(2_000);
     relay().answers = 'no';
     void tab.endAi();
     await pass(20_000);
-    const kept = JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }) + JSON.stringify(vi.mocked(console.error).mock.calls);
+    const kept = JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage })
+      + vi.mocked(console.error).mock.calls.flat().map((a) => `${a} ${JSON.stringify(a)}`).join();
     expect(code).toMatch(/^amber-river/);
     expect(vi.mocked(console.error)).toHaveBeenCalled();
+    expect(kept).toContain('invalid-argument');
+    expect(kept).not.toContain('PROJECT-DATA');
     expect(kept).not.toContain('amber-river');
     expect(kept).not.toContain('SECRET-HASH');
     expect(JSON.stringify(tab.getAi())).not.toContain('SECRET-HASH');
@@ -188,6 +196,15 @@ describe('when the copy is sent', () => {
     expect(relay().copies).toHaveLength(2);
     expect(relay().copies[1].revision).toBe(relay().copies[0].revision);
     expect(relay().copies[1].capturedAt > relay().copies[0].capturedAt).toBe(true);
+  });
+
+  it('a refused one asks at once whether the session is still there', async () => {
+    const tab = await connected();
+    await pass(5_000);
+    world().fails = (what) => (what.startsWith('set anonymous') ? 'permission-denied' : undefined);
+    await tab.edit({ name: 'A' });
+    await pass(2_000); // the next heartbeat is 23 seconds away
+    expect([tab.getAi().phase, record()]).toEqual(['none', null]);
   });
 
   it('one at a time: what changes during a send goes after it, as it is then', async () => {

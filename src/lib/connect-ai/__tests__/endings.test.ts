@@ -140,6 +140,14 @@ describe('what does not end it', () => {
     ['an index that cannot be read', inBrowser, () => localStorage.setItem('cfd-lab', 'not JSON')],
     ['another project deleted in the account', inAccount, () => change('other', () => null)],
     ['the account out of reach', inAccount, async () => { goOffline(); await pass(60_000); }],
+    ['the empty cache of an offline page, which answers that there is no session', inBrowser, () => {
+      const [listener] = [...world().listeners].filter((l) => l.what.startsWith('get anonymous_sessions/'));
+      listener.next({ exists: () => false, data: () => undefined, metadata: { fromCache: true, hasPendingWrites: false } });
+    }],
+    ['what the page still tells of the place it was in before', inAccount, (tab) => {
+      const driver = { ...tab.getSession().driver };
+      tab.feedAi({ driver, listRead: true, projects: [], prefs: { status: 'ready', prefs: {} }, activeId: null, project: null });
+    }],
     ['a sign-in window that is closed', inBrowser, (tab) => { accept(); return tab.signIn('google'); }],
     ['auth reporting the same person again', inAccount, () => world().report(person('ana'))],
   ])('%s', async (_what, begin, act) => {

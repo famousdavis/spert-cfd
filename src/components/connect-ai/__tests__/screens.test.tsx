@@ -538,9 +538,9 @@ describe('a sign-out by choice while an assistant is connected, with a server th
 
   /**
    * Ana's account, with a session of an earlier page load. `unread`: the server is asked for the Terms she accepted, and
-   * its answer is held until `world().release()`.
+   * its answer is held until `world().release()`. `unlisted`: her project list cannot be read.
    */
-  async function inAccount({ unread = false } = {}): Promise<App> {
+  async function inAccount({ unread = false, unlisted = false } = {}): Promise<App> {
     accept();
     localStorage.setItem('spertcfd-acct:hint', '1');
     world().currentUser = person('ana');
@@ -557,8 +557,23 @@ describe('a sign-out by choice while an assistant is connected, with a server th
       world().docs.set('users/ana', { tosVersion: '10-26-2026' });
       world().holds = (what) => what === 'get users/ana';
     }
+    if (unlisted) world().fails = (what) => (what.endsWith('list') ? 'unavailable' : undefined);
     return loadApp();
   }
+
+  it('a project list that could not be read ends no session', async () => {
+    const app = await inAccount({ unlisted: true });
+    await pass(20_000);
+    expect(app.getSession().status).toBe('signedIn');
+    expect(document.querySelector('main')!.textContent).toContain("Couldn't reach your account.");
+    expect([relay().teardowns(), relay().sessions().length]).toEqual([[], 1]);
+    expect(localStorage.getItem('spertcfd-ai-session')).not.toBeNull();
+    world().fails = () => undefined;
+    world().tell();
+    await pass(16_000);
+    expect([read(nav()), relay().teardowns()]).toEqual(['AI', []]);
+  });
+
   async function unsentChange(app: App): Promise<void> {
     world().fails = (what) => (what.startsWith(`set ${PROJECT}`) ? 'unavailable' : undefined);
     const { driver } = app.getSession();
