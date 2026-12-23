@@ -7,7 +7,7 @@
 // One tab runs Connect AI (v0.28.0): with two, the copies of both would take turns on the server, and the assistant
 // would read now one tab's project and now the other's closed one.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { settle } from '@/lib/account/__tests__/fake-suite';
+import { person, settle } from '@/lib/account/__tests__/fake-suite';
 import { deleteProject, loadProject, saveProject } from '@/lib/storage';
 import { aProject, putInBrowser } from '@/lib/account/__tests__/page-load';
 import { newRelay, relay } from './relay';
@@ -93,17 +93,30 @@ describe('two tabs, one session', () => {
     expect(first.getAi().phase).toBe('elsewhere');
   });
 
-  it('before each send, a tab that has not heard of the end looks whether the session is still its own', async () => {
+  it.each<[string, (record: string) => void]>([
+    ['is gone', () => localStorage.removeItem('spertcfd-ai-session')],
+    ['is another one', (record) => localStorage.setItem('spertcfd-ai-session', record.replace(relay().id, crypto.randomUUID()))],
+  ])('before each send, a tab that has not heard of it looks whether the record %s', async (_what, change) => {
     const first = await openTab();
     await first.connect();
-    const before = relay().copies.length;
-    // The record goes with no event: a tab that was asleep, or another tab's session in its place.
-    vi.mocked(Storage.prototype.removeItem).mockRestore();
-    localStorage.removeItem('spertcfd-ai-session');
     await first.edit({ name: 'Renamed' });
+    // No event tells this tab: it was asleep, or the event is still on its way.
+    vi.mocked(Storage.prototype.removeItem).mockRestore();
+    vi.mocked(Storage.prototype.setItem).mockRestore();
+    change(localStorage.getItem('spertcfd-ai-session')!);
     await pass(2_000);
-    expect(relay().copies).toHaveLength(before);
-    expect(first.getAi().phase).toBe('none');
+    expect(relay().copies).toHaveLength(1);
+    expect(first.getAi().phase).not.toBe('here');
+  });
+
+  it('before each send, it looks whose page it is', async () => {
+    const first = await openTab();
+    await first.connect();
+    await first.edit({ name: 'Renamed' });
+    // Whatever brought it: a sign-in ends the session first, and this holds without that.
+    first.patchSession({ status: 'signedIn', user: person('ana') });
+    await pass(2_000);
+    expect(relay().copies).toHaveLength(1);
   });
 
   it('when the tab that ran it closes, the other takes it over and sends its own copy at once', async () => {

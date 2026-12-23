@@ -23,7 +23,7 @@ export async function openTab({ beside = tabs.length > 0 } = {}) {
   if (beside) world().newTab();
   vi.resetModules();
   const account = await import('@/lib/account/session');
-  const { getSession, subscribeSession } = await import('@/lib/account/store');
+  const { getSession, patchSession, subscribeSession } = await import('@/lib/account/store');
   const ai = await import('../session');
   const { getAi } = await import('../store');
 
@@ -72,7 +72,7 @@ export async function openTab({ beside = tabs.length > 0 } = {}) {
   await settle();
 
   const tab = {
-    ...account, ...ai, getSession, getAi, page,
+    ...account, ...ai, getSession, patchSession, getAi, page,
     /** The person opens another project, or none. */
     async open(id: string | null) {
       getSession().driver.setActiveProjectId(id);

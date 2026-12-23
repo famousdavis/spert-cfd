@@ -334,7 +334,9 @@ describe('after a reload', () => {
     const { id } = relay();
     tab.close();
     change(id);
+    const before = relay().asked.length;
     const again = await openTab({ beside: false });
+    expect(relay().asked.slice(before).filter((a) => a.how !== 'delete')).toEqual([]); // no copy, not one heartbeat
     expect(again.getAi().phase).toBe('none');
     expect(record()).toBeNull();
     expect(relay().teardowns()).toEqual([id]);
