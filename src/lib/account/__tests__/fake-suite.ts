@@ -50,7 +50,7 @@ class World {
   /** Every write that landed, and every instance ended, in order. */
   log: string[] = [];
   online = true;
-  /** A write (`set users/u1`) or a read (`get users/u1`) this returns a code for fails with it. */
+  /** A write (`set users/u1`) or a read (`get users/u1`) this returns a code for fails with it; a listener (`listen list`) hears nothing. */
   fails: (what: string) => string | undefined = () => undefined;
   /** The rules' answer to a write as it lands: a code refuses it. */
   refuses: (asked: Asked) => string | undefined = () => undefined;
@@ -91,7 +91,7 @@ class World {
     if (!this.online) return;
     for (const l of [...this.listeners]) {
       if (l.db.dead || l.db.gone) { this.listeners.delete(l); continue; }
-      if (this.holds(l.what)) continue;
+      if (this.holds(l.what) || this.fails(`listen ${l.what}`)) continue;
       let snap: unknown;
       try {
         snap = l.now();
