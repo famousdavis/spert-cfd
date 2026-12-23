@@ -2,6 +2,11 @@
 
 All notable changes to SPERT® CFD are documented here.
 
+## v0.27.1 - Clearer links on the About page (December 22, 2026)
+
+- Screen readers now read the guide's link on the About page clearly: "Open PDF (Quick Reference Guide, opens in a new tab)". Before, it had a stray space and a colon in the middle.
+- On the About page, a link's arrow (↗) no longer drops onto a line by itself when the window is narrow.
+
 ## v0.27.0 - Your account when you're signed in, this browser when you're not (December 22, 2026)
 
 - Signing in now shows your account's projects, and signing out shows the projects saved in this browser. There is no separate storage choice. Apart from your own Delete, a project leaves this browser only when you move it to your account, and only once it is safely there.

@@ -78,8 +78,9 @@ describe('the About page (v0.24.0)', () => {
     expect(open.getAttribute('target')).toBe('_blank');
     expect(open.getAttribute('rel')).toBe('noopener noreferrer');
     expect(open.querySelector('[aria-hidden="true"]')!.textContent).toBe(' ↗');
-    // v4's screen-reader words (contract §7): ": ‹guide title› (opens in a new tab)".
-    expect(open.querySelector('.sf-sr')!.textContent).toBe(': Quick Reference Guide (opens in a new tab)');
+    // The screen-reader words (contract §7, new with stylesheet v6), leading space included. jsdom trims that space
+    // when it works out a link's name, so the text is asserted here and frame-check holds the name in Chrome.
+    expect(open.querySelector('.sf-sr')!.textContent).toBe(' (Quick Reference Guide, opens in a new tab)');
     const seen = open.cloneNode(true) as Element;
     seen.querySelectorAll('.sf-sr').forEach((s) => s.remove());
     expect(seen.textContent!.replace(/\s+/g, ' ').trim()).toBe('Open PDF ↗');
@@ -125,7 +126,7 @@ describe('the About page (v0.24.0)', () => {
     const links = [...about.querySelectorAll('a')].map((a) => [a.getAttribute('href'), a.getAttribute('target'), a.getAttribute('rel'), a.querySelector('.sf-sr')?.textContent ?? null, a.querySelector('[aria-hidden="true"]')?.textContent ?? null]);
     const NT = ' (opens in a new tab)';
     expect(links).toEqual([
-      ['/SPERT_CFD_Quick_Reference_Guide.pdf', '_blank', 'noopener noreferrer', ': Quick Reference Guide (opens in a new tab)', ' ↗'],
+      ['/SPERT_CFD_Quick_Reference_Guide.pdf', '_blank', 'noopener noreferrer', ' (Quick Reference Guide, opens in a new tab)', ' ↗'],
       ['https://spertsuite.com/help/cfd', '_blank', 'noopener noreferrer', NT, ' ↗'],
       ['/changelog', null, null, null, null],
       ['https://github.com/famousdavis/spert-cfd', '_blank', 'noopener noreferrer', NT, ' ↗'],
