@@ -379,16 +379,45 @@ describe('a start', () => {
     expect(world().writes.filter((w) => w.path.startsWith('anonymous'))).toEqual([]);
   });
 
-  it('that takes over 10 seconds is said to have failed, and can still succeed', async () => {
+  /** A start with a server that is silent for 10 seconds: the page has said that it did not work. */
+  async function tooSlow(): Promise<Tab> {
     const tab = await openTab();
     world().online = false;
     const outcome = tab.startAi({ id: 'p1', name: 'Checkout' });
     await pass(9_999);
     expect(tab.getAi()).toMatchObject({ phase: 'starting', problem: null });
     await pass(1);
+    expect(await outcome).toBe('stopped');
     expect(tab.getAi()).toMatchObject({ phase: 'none', problem: 'failed' });
+    return tab;
+  }
+  const made = () => writes('set').map((a) => a.path.split('/')[1]);
+
+  it.each([['', () => undefined], [', and cannot be read back', (what: string) => (what.startsWith('get anonymous') ? 'unavailable' : undefined)]])(
+    'that takes over 10 seconds is over: a session that is made after that%s is ended, and no copy is ever sent', async (_how, fails) => {
+      const tab = await tooSlow();
+      await pass(15_000);
+      relay().calls = [];
+      world().fails = fails;
+      world().connect();
+      await pass(60_000);
+      expect(made()).toHaveLength(1); // it did arrive
+      expect(relay().teardowns()).toEqual(made());
+      expect([relay().sessions(), relay().copies, record()]).toEqual([[], [], null]);
+      expect(tab.getAi()).toMatchObject({ phase: 'none', problem: 'failed', endingFailed: false });
+    });
+
+  it('after one that took too long works, and only its session lives', async () => {
+    const tab = await tooSlow();
+    const outcome = tab.startAi({ id: 'p1', name: 'Checkout' });
+    await pass(3_000);
     world().connect();
-    expect(await outcome).toBe('late');
+    expect(await outcome).toBe('started');
+    await pass(60_000);
+    const [first, second] = made();
+    expect(relay().teardowns()).toContain(first);
+    expect([relay().sessions(), record().id]).toEqual([[second], second]);
+    expect(new Set(relay().asked.filter((a) => a.path.includes('/snapshot/')).map((a) => a.path.split('/')[1]))).toEqual(new Set([second]));
     expect(tab.getAi()).toMatchObject({ phase: 'here', problem: null });
   });
 

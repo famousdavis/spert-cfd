@@ -76,7 +76,6 @@ function useConsent({ driver, open }: ReturnType<typeof usePageFacts>, connected
     if (asked.driver !== driver || asked.id !== open?.id) return setAsked({ ...asked, moved: true });
     const outcome = await startAi({ id: asked.id, name: asked.name });
     setAsked(null);
-    // `late`: the person was told that it failed, and may be doing something else. Nothing opens by itself.
     if (outcome === 'started') connected();
   };
   return {
@@ -112,7 +111,7 @@ function Provider({ children }: { children: ReactNode }) {
   const { disconnecting, disconnect } = useDisconnect(closePanel);
   // Ended while the panel shows it: by another tab, an archive or a sign-out.
   if (panelOpen && !live && !disconnecting) setPanelOpen(false);
-  // Ten seconds without an answer: the notice behind the dialog says so. The start itself goes on.
+  // Ten seconds without an answer: the start is over, and the notice behind the dialog says so.
   if (asked && ai.problem !== null) close();
   // The last one stays for the panel that says "Disconnecting…".
   const [last, setLast] = useState(ai.paired);

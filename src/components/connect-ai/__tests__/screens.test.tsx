@@ -447,19 +447,45 @@ describe('the notices', () => {
     expect(alerts()).toEqual([]);
   });
 
-  it('a slow start: said after 10 seconds; when it succeeds after all nothing opens by itself', async () => {
-    setUp();
-    await loadApp();
-    world().online = false;
-    await connect();
-    await pass(10_000);
-    expect(dialogs()).toEqual([]);
-    expect(alerts().map(read)).toEqual(["Connect AI couldn't start. Check your internet connection, then press Connect AI to try again.Dismiss"]);
-    await connect(); // pressed again, while the first one still waits
-    expect([dialogs(), alerts().length]).toEqual([[], 1]);
-    await act(async () => world().connect());
-    await pageSettles();
-    expect([dialogs(), alerts(), read(nav())]).toEqual([[], [], 'AI']);
+  describe('a start with no answer for 10 seconds', () => {
+    const SAID = "Connect AI couldn't start. Check your internet connection, then press Connect AI to try again.Dismiss";
+    async function tooSlow(): Promise<void> {
+      setUp();
+      await loadApp();
+      world().online = false;
+      await connect();
+      await pass(10_000);
+      expect([dialogs(), alerts().map(read)]).toEqual([[], [SAID]]);
+    }
+    const answers = async () => {
+      await act(async () => world().connect());
+      await pass(30_000);
+    };
+
+    it.each<[string, () => Promise<unknown>]>([
+      ['nothing is pressed', async () => {}],
+      ['Dismiss', () => click('Dismiss')],
+      ['Connect AI, then Cancel', async () => { await press(); await click('Cancel', dialog()); }],
+    ])('is over, whatever follows: %s', async (_what, then) => {
+      await tooSlow();
+      await then();
+      await answers();
+      expect(relay().asked.some((a) => a.how === 'set')).toBe(true); // the session was made after all
+      expect([relay().sessions(), relay().copies]).toEqual([[], []]);
+      expect(localStorage.getItem('spertcfd-ai-session')).toBeNull();
+      expect([dialogs(), read(nav())]).toEqual([[], 'Connect AI']);
+    });
+
+    it('Connect again starts another, which works', async () => {
+      await tooSlow();
+      await press();
+      expect(alerts()).toEqual([]);
+      await click('Connect', dialog());
+      expect(buttons()).toEqual(['Close', 'Cancel', 'Connect']); // it waits, and is not refused
+      await answers();
+      expect([relay().sessions().length, alerts(), read(nav())]).toEqual([1, [], 'AI']);
+      expect(within(dialog()).getByRole('heading').textContent).toBe('Connect AI');
+    });
   });
 });
 

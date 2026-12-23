@@ -28,7 +28,7 @@ import { beginRun, type Run } from './run';
 import { createSession, readSession, watchSession } from './server';
 import { NO_SESSION, patchAi, type AiState } from './store';
 
-/** How long a start may take before the page says that it did not work. It goes on, and may still succeed. */
+/** How long a start may take. Then it is stopped for good, and the page says that it did not work. */
 const START_MS = 10_000;
 const CHECK_AGAIN_MS = 15_000;
 
@@ -42,8 +42,7 @@ let waiting: AbortController | null = null;
 let elsewhere = false;
 let checking = false;
 let checkAgain: ReturnType<typeof setTimeout> | undefined;
-/** `late`: the page has said that it did not work, and offers Connect AI again. */
-interface Start { id: string; place: Place; late: boolean; stopped: boolean; over: Promise<null>; stop(): void }
+interface Start { id: string; place: Place; stopped: boolean; over: Promise<null>; stop(): void }
 let starting: Start | null = null;
 const dismissed = new Set<string>();
 
@@ -51,7 +50,7 @@ const dismissed = new Set<string>();
 
 function phaseOf(record: AiRecord | null): AiState['phase'] {
   if (run) return 'here';
-  if (starting) return starting.late ? 'none' : 'starting';
+  if (starting) return 'starting';
   if (!record) return 'none';
   return elsewhere ? 'elsewhere' : 'checking';
 }
@@ -189,8 +188,7 @@ function begin(record: AiRecord, pairing: string | null): void {
 
 // ── Starting ────────────────────────────────────────────
 
-/** `late`: connected, but after the page had said that it did not work. */
-export type StartOutcome = 'started' | 'late' | 'failed' | 'stopped';
+export type StartOutcome = 'started' | 'failed' | 'stopped';
 
 function fail(problem: AiState['problem']): StartOutcome {
   patchAi({ problem });
@@ -202,7 +200,7 @@ function newStart(place: Place): Start {
   let resolve = () => {};
   const over = new Promise<null>((r) => { resolve = () => r(null); });
   const start: Start = {
-    id: crypto.randomUUID(), place, late: false, stopped: false, over,
+    id: crypto.randomUUID(), place, stopped: false, over,
     stop() {
       start.stopped = true;
       resolve();
@@ -214,11 +212,21 @@ function newStart(place: Place): Start {
 /** Nothing was shared through it yet, so nobody is warned when this fails: an empty session expires by itself. */
 const forget = (id: string): void => { callTeardownAiSession({ sessionId: id }).catch(() => {}); };
 
+/** Stop the start under way, for good: what the server still makes of it is ended when it answers (`create`). */
+function stopStart(): void {
+  if (!starting) return;
+  starting.stop();
+  forget(starting.id);
+  starting = null;
+}
+
 /** The record of the session made; null when the start was stopped before the server had answered. */
 async function create(mine: Start, project: { id: string; name: string }): Promise<AiRecord | null> {
   const openProductId = nanoid();
   const made = createSession(mine.id, openProductId);
-  made.then(() => { if (mine.stopped) forget(mine.id); }, () => {}); // it can still arrive after a stop
+  // It can still arrive after a stop, also when only reading it back failed.
+  const answered = () => { if (mine.stopped) forget(mine.id); };
+  made.then(answered, answered);
   const createdAt = await Promise.race([made, mine.over]);
   if (!createdAt || mine.stopped) return null;
   return { id: mine.id, ...createdAt, openProductId, projectId: project.id, name: project.name, place: mine.place };
@@ -240,7 +248,7 @@ async function connect(mine: Start, project: { id: string; name: string }): Prom
   starting = null;
   patchAi({ problem: null });
   begin(record, null);
-  return mine.late ? 'late' : 'started';
+  return 'started';
 }
 
 /** Connect this project, the open one. The page has asked the person first. */
@@ -252,7 +260,8 @@ export async function startAi(project: { id: string; name: string }): Promise<St
   const mine = starting = newStart(place);
   show();
   const limit = setTimeout(() => {
-    mine.late = true;
+    stopStart();
+    letGo();
     fail(noServer());
     show();
   }, START_MS);
@@ -298,9 +307,7 @@ export function endAi({ unless, callOnly = false }: { unless?: Place; callOnly?:
     removeRecord();
   }
   if (starting && starting.place !== unless) {
-    starting.stop();
-    forget(starting.id);
-    starting = null;
+    stopStart();
     if (!ended) letGo();
   }
   if (!ended) return null;
