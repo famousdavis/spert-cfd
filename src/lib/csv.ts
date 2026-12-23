@@ -130,9 +130,87 @@ export function normalizeImportDate(raw: string | undefined): string | null {
   return ISO_DATE.test(iso) && isValidDate(iso) ? iso : null;
 }
 
+// ── Reading a Count ──────────────────────────────────────
+
+interface CountReading {
+  /** The cell as written in the file; empty when the row is too short to have it */
+  raw: string;
+  /** The count the import stores for it */
+  stored: number;
+  /** Whether the cell says exactly that number: `5.0` says 5, a blank does not say 0 */
+  exact: boolean;
+}
+
+/**
+ * Read a count cell. This is the one place that decides both what is stored
+ * and whether that needs a warning, so the two cannot disagree.
+ */
+function readCount(raw = ''): CountReading {
+  const val = parseInt(raw, 10);
+  const stored = isNaN(val) ? 0 : Math.max(0, val);
+  return { raw, stored, exact: raw.trim() !== '' && Number(raw) === stored };
+}
+
+// ── Import Warnings ──────────────────────────────────────
+
+/** A cell that does not say the count stored for it */
+export interface ChangedCount {
+  date: string;
+  stateId: string;
+  /** The cell as written in the file, or empty */
+  raw: string;
+  stored: number;
+}
+
+/** A count the project has now that becomes 0, because no column is mapped to its state */
+export interface LostCount {
+  date: string;
+  stateId: string;
+  current: number;
+}
+
+/** What an import stores that its file does not say. Lists run in date order, then workflow order. */
+export interface ImportWarnings {
+  changedCounts: ChangedCount[];
+  /** States with no column mapped to them, in workflow order */
+  unmappedStateIds: string[];
+  /** Only counts above 0 */
+  lostCounts: LostCount[];
+}
+
+/** The cells one imported day is stored from, by state id */
+type DayReadings = Map<string, CountReading>;
+
+/** `days` holds only what will be stored, by date: for a date the file repeats, its last row. */
+function findImportWarnings(
+  days: Map<string, DayReadings>,
+  existingSnapshots: Snapshot[],
+  workflowStateIds: string[],
+): ImportWarnings {
+  const existing = new Map(existingSnapshots.map((s) => [s.date, s.counts]));
+  const changedCounts: ChangedCount[] = [];
+  const unmapped = new Set<string>();
+  const lostCounts: LostCount[] = [];
+
+  for (const date of [...days.keys()].sort()) {
+    for (const stateId of workflowStateIds) {
+      const reading = days.get(date)?.get(stateId);
+      if (!reading) {
+        unmapped.add(stateId);
+        const current = existing.get(date)?.[stateId] ?? 0;
+        if (current > 0) lostCounts.push({ date, stateId, current });
+      } else if (!reading.exact) {
+        changedCounts.push({ date, stateId, raw: reading.raw, stored: reading.stored });
+      }
+    }
+  }
+
+  return { changedCounts, unmappedStateIds: [...unmapped], lostCounts };
+}
+
 // ── Apply Import ─────────────────────────────────────────
 
-export interface ImportResult {
+export interface ImportResult extends ImportWarnings {
   snapshots: Snapshot[];
   importedCount: number;
   skippedCount: number;
@@ -143,6 +221,7 @@ export interface ImportResult {
   dateRange: { first: string; last: string } | null;
 }
 
+/** `workflowStateIds` in workflow order: the warnings are listed in it. */
 export function applyCSVImport(
   parsed: ParsedCSV,
   mapping: ColumnTarget[],
@@ -158,6 +237,9 @@ export function applyCSVImport(
       overwrittenCount: 0,
       skippedDates: [],
       dateRange: null,
+      changedCounts: [],
+      unmappedStateIds: [],
+      lostCounts: [],
     };
   }
 
@@ -168,6 +250,7 @@ export function applyCSVImport(
   const skippedDates: string[] = [];
 
   const imported: Snapshot[] = [];
+  const days = new Map<string, DayReadings>();
 
   for (const row of parsed.rows) {
     const date = normalizeImportDate(row[dateColIndex]);
@@ -181,13 +264,15 @@ export function applyCSVImport(
     for (const id of workflowStateIds) {
       counts[id] = 0;
     }
+    const readings: DayReadings = new Map();
 
     for (let i = 0; i < mapping.length; i++) {
       const target = mapping[i];
       if (target === 'date' || target === 'skip') continue;
       if (workflowStateIds.includes(target)) {
-        const val = parseInt(row[i], 10);
-        counts[target] = isNaN(val) ? 0 : Math.max(0, val);
+        const reading = readCount(row[i]);
+        counts[target] = reading.stored;
+        readings.set(target, reading);
       }
     }
 
@@ -196,6 +281,7 @@ export function applyCSVImport(
     }
 
     imported.push({ date, counts });
+    days.set(date, readings);
     importedCount++;
   }
 
@@ -210,5 +296,6 @@ export function applyCSVImport(
     dateRange: chronological.length
       ? { first: chronological[0].date, last: chronological[chronological.length - 1].date }
       : null,
+    ...findImportWarnings(days, existingSnapshots, workflowStateIds),
   };
 }

@@ -14,6 +14,7 @@ import {
   type ParsedCSV,
   type ColumnTarget,
   type ImportResult,
+  type ImportWarnings,
 } from '@/lib/csv';
 import { sortWorkflow, formatDate } from '@/lib/dates';
 import { useEscapeKey } from '@/lib/use-dismiss';
@@ -94,7 +95,7 @@ export function CsvImportModal({
 
       // Check file size limit
       if (file.size > MAX_IMPORT_FILE_SIZE) {
-        setError('File too large. Maximum size is 1MB.');
+        setError(`File too large. Maximum size is ${MAX_IMPORT_FILE_SIZE / (1024 * 1024)} MB.`);
         return;
       }
 
@@ -269,7 +270,7 @@ export function CsvImportModal({
           )}
 
           {stage === 'confirm' && importResult && (
-            <ImportSummary result={importResult} />
+            <ImportSummary result={importResult} workflow={sortedWorkflow} />
           )}
         </div>
 
@@ -377,7 +378,102 @@ function UploadStage({ dragging, error, onFile }: UploadStageProps) {
   );
 }
 
-function ImportSummary({ result }: { result: ImportResult }) {
+function WarningBox({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="mt-2 rounded border border-amber-200 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-200 break-words">
+      {children}
+    </div>
+  );
+}
+
+const MAX_LISTED = 5;
+
+/** The first five lines, then how many more there are */
+function WarningLines({ total, children }: { total: number; children: React.ReactNode[] }) {
+  return (
+    <ul className="mt-1 list-disc pl-4">
+      {children}
+      {total > MAX_LISTED && <li className="list-none">and {total - MAX_LISTED} more</li>}
+    </ul>
+  );
+}
+
+const MAX_CELL_LENGTH = 20;
+
+/** A cell of the file, quoted and cut short. Array.from keeps an emoji whole. */
+function cellText(raw: string): string {
+  if (raw.trim() === '') return '(blank)';
+  const chars = Array.from(raw);
+  return chars.length > MAX_CELL_LENGTH
+    ? `"${chars.slice(0, MAX_CELL_LENGTH).join('')}…"`
+    : `"${raw}"`;
+}
+
+/** "Testing", "Testing or Review", "Testing, Review or UAT"; five names at most, then "and 4 more" */
+function stateList(names: string[]): string {
+  if (names.length > MAX_LISTED) {
+    return `${names.slice(0, MAX_LISTED).join(', ')} and ${names.length - MAX_LISTED} more`;
+  }
+  if (names.length < 2) return names.join('');
+  return `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
+}
+
+/** Everything the import will store that the file does not say */
+function CountWarnings({ warnings, workflow }: { warnings: ImportWarnings; workflow: WorkflowState[] }) {
+  const { changedCounts, unmappedStateIds, lostCounts } = warnings;
+  if (changedCounts.length === 0 && unmappedStateIds.length === 0) return null;
+
+  const names = new Map(workflow.map((s) => [s.id, s.name]));
+
+  return (
+    <>
+      {changedCounts.length > 0 && (
+        <WarningBox>
+          <p>
+            {changedCounts.length === 1
+              ? '1 count in the file is not a plain whole number. It will be imported like this:'
+              : `${changedCounts.length} counts in the file are not plain whole numbers. They will be imported like this:`}
+          </p>
+          <WarningLines total={changedCounts.length}>
+            {changedCounts.slice(0, MAX_LISTED).map(({ date, stateId, raw, stored }) => (
+              <li key={`${date} ${stateId}`}>
+                {formatDate(date)}, {names.get(stateId)}: <bdi>{cellText(raw)}</bdi> → {stored}
+              </li>
+            ))}
+          </WarningLines>
+        </WarningBox>
+      )}
+
+      {unmappedStateIds.length > 0 && (
+        <WarningBox>
+          <p>
+            No column is mapped to {stateList(unmappedStateIds.map((id) => names.get(id) ?? ''))}.{' '}
+            {unmappedStateIds.length === 1 ? 'Its count' : 'Their counts'} will be 0 on every
+            imported date.
+          </p>
+          {lostCounts.length > 0 && (
+            <>
+              <p className="mt-1">This replaces {count(lostCounts.length, 'count')} your project has now:</p>
+              <WarningLines total={lostCounts.length}>
+                {lostCounts.slice(0, MAX_LISTED).map(({ date, stateId, current }) => (
+                  <li key={`${date} ${stateId}`}>
+                    {formatDate(date)}, {names.get(stateId)}: {current} → 0
+                  </li>
+                ))}
+              </WarningLines>
+            </>
+          )}
+        </WarningBox>
+      )}
+
+      <p className="mt-2 text-xs text-gray-600 dark:text-gray-300">
+        To avoid this, choose Back to change the columns, or Cancel and correct the file.
+      </p>
+    </>
+  );
+}
+
+function ImportSummary({ result, workflow }: { result: ImportResult; workflow: WorkflowState[] }) {
   const { importedCount, overwrittenCount, skippedCount, skippedDates, dateRange } = result;
   const examples = skippedDates
     .slice(0, 3)
@@ -410,14 +506,16 @@ function ImportSummary({ result }: { result: ImportResult }) {
       )}
 
       {skippedCount > 0 && (
-        <div className="rounded border border-amber-200 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+        <WarningBox>
           <p>
             {count(skippedCount, 'row')} skipped — date not recognized: {examples}
             {skippedDates.length > 3 && ', …'}
           </p>
           <p className="mt-1">Dates must be {CSV_DATE_FORMATS} (month first).</p>
-        </div>
+        </WarningBox>
       )}
+
+      <CountWarnings warnings={result} workflow={workflow} />
     </div>
   );
 }

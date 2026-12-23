@@ -254,3 +254,160 @@ describe('applyCSVImport', () => {
     }
   });
 });
+
+describe('applyCSVImport — warnings', () => {
+  const flow: WorkflowState[] = [
+    { id: 'backlog', name: 'Backlog', color: '#64748b', category: 'backlog', order: 0 },
+    { id: 'dev', name: 'In Dev', color: '#3b82f6', category: 'active', order: 1 },
+    { id: 'testing', name: 'Testing', color: '#f59e0b', category: 'active', order: 2 },
+    { id: 'done', name: 'Done', color: '#22c55e', category: 'done', order: 3 },
+  ];
+  const flowIds = flow.map((s) => s.id);
+
+  function importText(text: string, existing: Snapshot[] = [], mapping?: string[]) {
+    const parsed = parseCSV(text);
+    return applyCSVImport(parsed, mapping ?? suggestMapping(parsed.headers, flow), existing, flowIds);
+  }
+
+  const NONE = { changedCounts: [], unmappedStateIds: [], lostCounts: [] };
+
+  describe('a cell that does not say the count stored for it', () => {
+    it.each([
+      ['', '', 0],
+      ['abc', 'abc', 0],
+      ['-3', '-3', 0],
+      ['"1,234"', '1,234', 1],
+      ['12abc', '12abc', 12],
+      ['3.7', '3.7', 3],
+      ['1e3', '1e3', 1],
+    ])('%s is reported, as written, with the value stored', (cell, raw, value) => {
+      const result = importText(`Date,Backlog,In Dev,Testing,Done\n2026-10-08,1,${cell},2,3`);
+      expect(result).toMatchObject({
+        ...NONE,
+        changedCounts: [{ date: '2026-10-08', stateId: 'dev', raw, stored: value }],
+      });
+      expect(result.snapshots[0].counts.dev).toBe(value);
+    });
+
+    it.each(['5.0', '+4', '007', '12', '0'])('%s is not reported', (cell) => {
+      expect(importText(`Date,Backlog,In Dev,Testing,Done\n2026-10-08,1,${cell},2,3`)).toMatchObject(NONE);
+    });
+
+    it('a cell of spaces only is a blank, and spaces around a number do not matter', () => {
+      const parsed = { headers: ['Date', 'A', 'B', 'C', 'D'], rows: [['2026-10-08', '  ', ' 5 ', '1', '1']] };
+      const result = applyCSVImport(parsed, ['date', ...flowIds], [], flowIds);
+      expect(result.changedCounts).toEqual([{ date: '2026-10-08', stateId: 'backlog', raw: '  ', stored: 0 }]);
+    });
+
+    it('a cell a short row does not have is reported as a blank', () => {
+      expect(importText('Date,Backlog,In Dev,Testing,Done\n2026-10-08,1,2,3').changedCounts).toEqual([
+        { date: '2026-10-08', stateId: 'done', raw: '', stored: 0 },
+      ]);
+    });
+
+    it('a cell in a skipped column is not reported', () => {
+      expect(importText('Date,Backlog,In Dev,Testing,Done,Notes\n2026-10-08,1,2,3,4,abc')).toMatchObject(NONE);
+    });
+  });
+
+  it('a file CFD exported itself gives no warning at all', () => {
+    const existing: Snapshot[] = [
+      { date: '2026-10-07', counts: { backlog: 12, dev: 3, testing: 0, done: 0 } },
+      { date: '2026-10-08', counts: { backlog: 10, dev: 4 } },
+      { date: '2026-10-09', counts: { backlog: 1234, dev: 0, testing: 7, done: 1000000 } },
+    ];
+    const named = flow.map((s) => (s.id === 'dev' ? { ...s, name: '=In "Dev", now' } : s));
+    for (const newestFirst of [true, false]) {
+      const parsed = parseCSV(snapshotsToCSV(existing, named, newestFirst));
+      expect(
+        applyCSVImport(parsed, suggestMapping(parsed.headers, named), existing, flowIds),
+      ).toMatchObject({ ...NONE, importedCount: 3 });
+    }
+  });
+
+  describe('a state the file leaves out', () => {
+    it('on a new date is reported as left out, but not as a lost count', () => {
+      const existing: Snapshot[] = [{ date: '2026-10-07', counts: { backlog: 1, dev: 1, testing: 6, done: 1 } }];
+      expect(importText('Date,Backlog,In Dev,Done\n2026-10-08,1,2,3', existing)).toMatchObject({
+        ...NONE,
+        unmappedStateIds: ['testing'],
+      });
+    });
+
+    it('on a date the project has is a lost count, with the count it has now', () => {
+      const existing: Snapshot[] = [{ date: '2026-10-08', counts: { backlog: 1, dev: 1, testing: 6, done: 1 } }];
+      expect(importText('Date,Backlog,In Dev,Done\n10/8/2026,1,2,3', existing)).toMatchObject({
+        ...NONE,
+        unmappedStateIds: ['testing'],
+        lostCounts: [{ date: '2026-10-08', stateId: 'testing', current: 6 }],
+      });
+    });
+
+    it('whose present count is 0, or not there, is not a lost count', () => {
+      const existing: Snapshot[] = [
+        { date: '2026-10-08', counts: { backlog: 1, dev: 1, testing: 0, done: 1 } },
+        { date: '2026-10-09', counts: { backlog: 1, dev: 1, done: 1 } },
+      ];
+      const result = importText('Date,Backlog,In Dev,Done\n2026-10-08,1,2,3\n2026-10-09,1,2,3', existing);
+      expect(result.unmappedStateIds).toEqual(['testing']);
+      expect(result.lostCounts).toEqual([]);
+    });
+
+    it('is a lost count once for a date the file repeats', () => {
+      const existing: Snapshot[] = [{ date: '2026-10-08', counts: { testing: 6 } }];
+      const result = importText('Date,Backlog,In Dev,Done\n2026-10-08,1,2,3\n2026-10-08,4,5,6', existing);
+      expect(result.lostCounts).toHaveLength(1);
+    });
+  });
+
+  describe('only what will be stored is reported', () => {
+    it('two rows with one date: only the last one\'s cells', () => {
+      const header = 'Date,Backlog,In Dev,Testing,Done';
+      expect(importText(`${header}\n2026-10-08,abc,,-3,1.5\n10/8/2026,1,2,3,4`)).toMatchObject(NONE);
+      expect(importText(`${header}\n2026-10-08,1,2,3,4\n10/8/2026,1,x,3,4`).changedCounts).toEqual([
+        { date: '2026-10-08', stateId: 'dev', raw: 'x', stored: 0 },
+      ]);
+    });
+
+    it('two columns mapped to one state: only the last one\'s cell', () => {
+      const mapping = ['date', 'backlog', 'dev', 'dev', 'testing', 'done'];
+      const result = importText('Date,A,B,C,D,E\n2026-10-08,1,abc,2,3,4\n2026-10-09,1,2,xyz,3,4', [], mapping);
+      expect(result).toMatchObject({
+        ...NONE,
+        changedCounts: [{ date: '2026-10-09', stateId: 'dev', raw: 'xyz', stored: 0 }],
+      });
+    });
+
+    it('a row skipped for its date gives no warning', () => {
+      const result = importText('Date,Backlog,In Dev,Testing,Done\nbaddate,abc,,,\n2026-10-08,1,2,3,4');
+      expect(result).toMatchObject({ ...NONE, skippedCount: 1, importedCount: 1 });
+    });
+
+    it('nothing is reported when nothing can be imported', () => {
+      const existing: Snapshot[] = [{ date: '2026-10-08', counts: { testing: 6 } }];
+      expect(importText('Date,Backlog\nbaddate,abc', existing)).toMatchObject({ ...NONE, importedCount: 0 });
+      expect(importText('Backlog\nabc', existing)).toMatchObject({ ...NONE, importedCount: 0 });
+    });
+  });
+
+  it('every list runs in date order, then workflow order, whatever the file\'s order', () => {
+    const existing: Snapshot[] = [
+      { date: '2026-10-09', counts: { backlog: 1, dev: 0, testing: 4, done: 5 } },
+      { date: '2026-10-08', counts: { backlog: 1, dev: 0, testing: 6, done: 7 } },
+    ];
+    const result = importText('In Dev,Date,Backlog\nb,2026-10-09,a\nd,2026-10-08,c', existing);
+    expect(result.changedCounts.map((c) => [c.date, c.stateId, c.raw])).toEqual([
+      ['2026-10-08', 'backlog', 'c'],
+      ['2026-10-08', 'dev', 'd'],
+      ['2026-10-09', 'backlog', 'a'],
+      ['2026-10-09', 'dev', 'b'],
+    ]);
+    expect(result.unmappedStateIds).toEqual(['testing', 'done']);
+    expect(result.lostCounts).toEqual([
+      { date: '2026-10-08', stateId: 'testing', current: 6 },
+      { date: '2026-10-08', stateId: 'done', current: 7 },
+      { date: '2026-10-09', stateId: 'testing', current: 4 },
+      { date: '2026-10-09', stateId: 'done', current: 5 },
+    ]);
+  });
+});
