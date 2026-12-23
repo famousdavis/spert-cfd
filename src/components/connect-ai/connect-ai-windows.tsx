@@ -4,7 +4,7 @@
 
 'use client';
 
-import { AI_PRIVACY_URL } from '@/lib/constants';
+import { AI_PRIVACY_URL, TOS_URL } from '@/lib/constants';
 import { AccountModal, PRIMARY_BUTTON, SECONDARY_BUTTON } from '../account/account-modal';
 import { ConnectAiPanel } from './connect-ai-panel';
 import { useConnectAi, type ConnectAi } from './connect-ai-provider';
@@ -38,6 +38,9 @@ function ConsentDialog({ name, connect: { ai, agree, cancel } }: { name: string;
           latest. The copy is deleted soon after.
         </li>
       </ul>
+      <p>
+        By pressing Connect, you agree to the <NewTabLink href={TOS_URL} lead="Terms of " last="Service" />.
+      </p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <NewTabLink href={AI_PRIVACY_URL} lead="AI privacy " last="notice" />
         <div className="flex gap-2">

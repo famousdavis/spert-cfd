@@ -79,6 +79,7 @@ const AI_CONSENT = [
   "While you are connected, a copy is kept on SPERT's relay server, whether or not you are signed in.",
   'The copy is deleted when you disconnect or sign out, and when you sign in, or delete, archive or leave this project.',
   'Otherwise the connection expires seven days after it was last used, and 30 days after you connected at the latest. The copy is deleted soon after.',
+  'By pressing Connect, you agree to the Terms of Service ↗.',
 ];
 
 const PROMPT = `I'm working in SPERT® CFD and I'd like your help understanding my cumulative flow diagram.
@@ -167,11 +168,12 @@ describe('the consent dialog', () => {
     expect([...dialog().querySelectorAll('strong')].map(read)).toEqual([
       'Checkout', 'The connection is read-only. The assistant cannot change anything in SPERT® CFD.',
     ]);
-    const link = within(dialog()).getByRole('link');
-    expect([read(link), link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')]).toEqual([
-      'AI privacy notice ↗', 'https://spertsuite.com/ai-privacy', '_blank', 'noopener noreferrer',
+    const links = within(dialog()).getAllByRole('link');
+    expect(links.map((l) => [read(l), l.getAttribute('href'), l.getAttribute('target'), l.getAttribute('rel')])).toEqual([
+      ['Terms of Service ↗', 'https://spertsuite.com/TOS.pdf', '_blank', 'noopener noreferrer'],
+      ['AI privacy notice ↗', 'https://spertsuite.com/ai-privacy', '_blank', 'noopener noreferrer'],
     ]);
-    expect(link.querySelector('.sf-sr')!.textContent).toBe('(opens in a new tab)');
+    expect(links.map((l) => l.querySelector('.sf-sr')!.textContent)).toEqual(Array(2).fill(' (opens in a new tab)'));
     expect(buttons()).toEqual(['Close', 'Cancel', 'Connect']);
     expect(relay().asked).toEqual([]);
   });

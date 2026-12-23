@@ -313,6 +313,8 @@ Two-tier legal consent model:
 1. **Browsewrap** — Persistent footer links to ToS and Privacy Policy on all pages. No action required from users.
 2. **Clickwrap** — The Terms dialog, shown before the sign-in window opens unless this browser holds a current acceptance. Requires checkbox agreement.
 
+Connect AI's consent dialog (v0.28.0) says that pressing Connect agrees to the Terms of Service, and links to them. It needs no sign-in, so this can be the only time a person is asked. Nothing is recorded.
+
 ### Account session (v0.27.0)
 
 `lib/account/session.ts` owns signing in and out, outside React, so that the order of the steps is the order of the code.
