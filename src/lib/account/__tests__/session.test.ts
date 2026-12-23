@@ -267,6 +267,36 @@ describe('the Terms', () => {
     expect(world().docs.get('users/u1')!.tosVersion).toBe(TERMS);
     expect(localStorage.getItem(PENDING)).toBeNull();
   });
+
+  describe('that record, noted before the Terms changed', () => {
+    const noteOld = () => {
+      localStorage.setItem(PENDING, '*'); // it names no version
+      localStorage.setItem(ACCEPTED, OUTDATED);
+    };
+
+    it.each([['outdated', { tosVersion: OUTDATED }], ['missing', undefined]])('is no acceptance of the new ones: asked, and nothing written over a record that is %s', async (_what, record) => {
+      localStorage.setItem('spertcfd-acct:boot', '1');
+      localStorage.setItem(HINT, '1');
+      noteOld();
+      world().currentUser = person('u1');
+      if (record) world().docs.set('users/u1', record);
+      const page = await loadPage();
+      expect(page.getSession()).toMatchObject({ status: 'signedOut', notice: { kind: 'terms' } });
+      expect(world().currentUser).toBeNull();
+      expect(world().docs.get('users/u1')).toEqual(record);
+      expect(localStorage.getItem(PENDING)).toBeNull();
+    });
+
+    it('does not stop a person who has just agreed to the new ones, and theirs is recorded', async () => {
+      world().docs.set('users/u1', { tosVersion: OUTDATED });
+      world().windowOpened = noteOld;
+      const page = await signedIn();
+      expect(page.getSession()).toMatchObject({ status: 'signedIn', notice: null });
+      expect(world().docs.get('users/u1')!.tosVersion).toBe(TERMS);
+      expect(localStorage.getItem(ACCEPTED)).toBe(TERMS);
+      expect(localStorage.getItem(PENDING)).toBeNull();
+    });
+  });
 });
 
 describe('restoring', () => {
