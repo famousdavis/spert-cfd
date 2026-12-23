@@ -73,10 +73,11 @@ export async function openTab({ beside = tabs.length > 0 } = {}) {
 
   const tab = {
     ...account, ...ai, getSession, patchSession, getAi, page,
-    /** The person opens another project, or none. */
-    async open(id: string | null) {
+    /** The person opens another project, or none. Without `wait`, its data may still be on the way. */
+    async open(id: string | null, { wait = true } = {}) {
       getSession().driver.setActiveProjectId(id);
-      await load(id);
+      const loaded = load(id);
+      if (wait) await loaded;
       await settle();
     },
     /** The person edits the open project. */

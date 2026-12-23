@@ -154,6 +154,25 @@ describe('when the copy is sent', () => {
     expect(relay().teardowns()).toEqual([]);
   });
 
+  it('never with what the page still holds of another project, on the way back to the paired one', async () => {
+    const tab = await signedIn();
+    putInAccount('ana', aProject('other', 'Other', { snapshots: [{ date: '2026-02-02', counts: { s1: 77, s2: 77 } }] }));
+    await tab.connect();
+    await tab.open('other');
+    expect(tab.page.project!.snapshots[0].counts.s1).toBe(77);
+    const before = relay().copies.length;
+    world().holds = (what) => what === 'get spertcfd_projects/team';
+    await tab.open('team', { wait: false });
+    await pass(5_000); // Team is the open one, and the page still holds Other
+    expect([tab.page.activeId, tab.page.project!.id]).toEqual(['team', 'other']);
+    expect(relay().copies).toHaveLength(before);
+    world().release();
+    await settle();
+    expect(relay().copies.length).toBeGreaterThan(before);
+    for (const copy of relay().copies) expect(JSON.stringify(copy)).not.toMatch(/"Other"|:77/);
+    expect(relay().copy).toMatchObject({ paired: { name: 'Team', open: true }, snapshots: [{ date: '2026-01-05' }] });
+  });
+
   it('not when nothing the assistant reads has changed', async () => {
     const tab = await connected();
     await tab.edit({ settings: { ...tab.page.project!.settings, gridSortNewestFirst: false } });
