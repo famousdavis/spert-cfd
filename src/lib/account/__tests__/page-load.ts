@@ -99,4 +99,4 @@ export function putInAccount(uid: string, { id, ...data }: Project, more: Record
 export const everything = (): Record<string, string> =>
   Object.fromEntries(Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!).sort().map((k) => [k, localStorage.getItem(k)!]));
 
-export const accept = (): void => localStorage.setItem('spert_tos_accepted_version', '10-26-2026');
+export const accept = (): void => localStorage.setItem('spert_tos_accepted_version', '12-31-2026');

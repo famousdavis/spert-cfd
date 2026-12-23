@@ -15,7 +15,7 @@ async function load(): Promise<void> {
 const mine = () => Object.fromEntries(Object.entries(everything()).filter(([k]) => k.startsWith('spertcfd-acct:')).map(([k, v]) => [k.slice(14), v]));
 const leftByCloud = {
   'spertcfd-storage-mode': 'cloud', 'spertcfd-has-uploaded-to-cloud': 'true', 'spertcfd-active-project': 'cloud1',
-  'spert_tos_accepted_version': '10-26-2026', 'spert_tos_write_pending': 'true',
+  'spert_tos_accepted_version': '12-31-2026', 'spert_tos_write_pending': 'true',
 };
 const put = (keys: Record<string, string>) => { for (const [k, v] of Object.entries(keys)) localStorage.setItem(k, v); };
 
@@ -26,10 +26,11 @@ describe('the boot', () => {
   it.each([
     ['nothing', {}, { oldMode: 'signed-out' }],
     ['a mode of cloud alone, which is no sign of a session', { 'spertcfd-storage-mode': 'cloud' }, { oldMode: 'cloud' }],
-    ['an acceptance of an older version', { spert_tos_accepted_version: '10-05-2026' }, { oldMode: 'local-signed-in', hint: '1' }],
+    ['an acceptance of an older version', { spert_tos_accepted_version: '10-26-2026' }, { oldMode: 'local-signed-in', hint: '1' }],
     ['a record still owed', { spert_tos_write_pending: 'true' }, { oldMode: 'signed-out', hint: '1' }],
-    ['a record owed for the current version', { spert_tos_write_pending: 'true', spert_tos_accepted_version: '10-26-2026' }, { oldMode: 'local-signed-in', hint: '1', tosPending: '*' }],
-    ['a mode it does not know', { 'spertcfd-storage-mode': 'x', spert_tos_accepted_version: '10-26-2026' }, { oldMode: 'signed-out', hint: '1' }],
+    ['a record owed for the current version', { spert_tos_write_pending: 'true', spert_tos_accepted_version: '12-31-2026' }, { oldMode: 'local-signed-in', hint: '1', tosPending: '*' }],
+    ['a record owed for an older version, which is owed no more', { spert_tos_write_pending: 'true', spert_tos_accepted_version: '10-26-2026' }, { oldMode: 'local-signed-in', hint: '1' }],
+    ['a mode it does not know', { 'spertcfd-storage-mode': 'x', spert_tos_accepted_version: '12-31-2026' }, { oldMode: 'signed-out', hint: '1' }],
   ])('notes %s', async (_what, keys, notes) => {
     put(keys);
     await load();

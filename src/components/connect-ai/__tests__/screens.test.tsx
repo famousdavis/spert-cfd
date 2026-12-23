@@ -554,7 +554,7 @@ describe('a sign-out by choice while an assistant is connected, with a server th
     world().log = [];
     if (unread) {
       localStorage.removeItem('spert_tos_accepted_version');
-      world().docs.set('users/ana', { tosVersion: '10-26-2026' });
+      world().docs.set('users/ana', { tosVersion: '12-31-2026' });
       world().holds = (what) => what === 'get users/ana';
     }
     if (unlisted) world().fails = (what) => (what.endsWith('list') ? 'unavailable' : undefined);

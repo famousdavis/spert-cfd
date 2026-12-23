@@ -12,8 +12,8 @@ vi.mock('firebase/firestore', async () => (await import('./fake-suite')).firesto
 vi.mock('firebase/auth', async () => (await import('./fake-suite')).authModule);
 vi.mock('@/lib/firebase', async () => (await import('./fake-suite')).firebaseLib());
 
-const TERMS = '10-26-2026';
-const OUTDATED = '10-05-2026';
+const TERMS = '12-31-2026';
+const OUTDATED = '10-26-2026';
 const PROJECT = 'spertcfd_projects/a1';
 const HINT = 'spertcfd-acct:hint';
 const PENDING = 'spertcfd-acct:tosPending';
@@ -250,6 +250,16 @@ describe('the Terms', () => {
     expect(sessionStorage.getItem('spert:pendingInviteToken')).toBe('tok');
     expect(page.names()).toEqual(['Browser one']);
     expect([...page.seen.everShown]).toEqual(['Browser one']);
+  });
+
+  // Literal on purpose: the edition of the Terms this release asks for, and the one before it.
+  it.each([['10-26-2026', 'signedOut', 'terms'], ['12-31-2026', 'signedIn', undefined]])('accepted on %s, here and in the account: restored as %s', async (version, status, notice) => {
+    localStorage.setItem(HINT, '1');
+    localStorage.setItem(ACCEPTED, version);
+    world().docs.set('users/u1', { tosVersion: version });
+    world().currentUser = person('u1');
+    const page = await loadPage();
+    expect([page.getSession().status, page.getSession().notice?.kind]).toEqual([status, notice]);
   });
 
   it('an account that cannot be reached lets the person through', async () => {
