@@ -105,7 +105,7 @@ describe('leaveProject', () => {
   })
 
   it('hold-and-release on the real SDK: a save waiting at the Leave is never written after it is made, and is written after it is refused', async () => {
-    void editor.saveProject({ ...shared, name: 'Renamed just before leaving' })
+    void editor.saveProject({ ...shared, name: 'Renamed just before leaving' }, shared)
     const result = await outcome(editor.leaveProject(shared.id))
     await sleep(600) // three debounce periods
     const name = (await serverProject()).name

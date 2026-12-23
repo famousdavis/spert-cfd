@@ -6,7 +6,7 @@
 // v0.25.3 (WI-3): the invitation banner in every state, with the hook stubbed. One notice whose variant follows the
 // state (info while waiting, success for either success, caution for a failure); the root and its polite live region
 // stay the same nodes from the invited state to the outcome (R8, contract note 1); 'pre_auth' with a signed-in user
-// renders as 'claiming' (R10); a claim in local mode says where to see it (R13); the "×" keeps its own look.
+// renders as 'claiming' (R10); the "×" keeps its own look.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render } from '@testing-library/react';
@@ -15,15 +15,13 @@ import type { InvitationLandingState } from '@/hooks/use-invitation-landing';
 const h = vi.hoisted(() => ({
   state: { kind: 'idle' } as InvitationLandingState,
   user: null as null | { uid: string },
-  mode: 'cloud' as 'local' | 'cloud',
   firebaseAvailable: true,
 }));
 vi.mock('@/hooks/use-invitation-landing', () => ({ useInvitationLanding: () => ({ state: h.state, dismiss: vi.fn() }) }));
-vi.mock('@/contexts/auth-context', () => ({
-  useAuth: () => ({ user: h.user, firebaseAvailable: h.firebaseAvailable, signInWithGoogle: vi.fn(), signInWithMicrosoft: vi.fn() }),
+vi.mock('@/contexts/auth-context', async (real) => ({
+  ...(await real<typeof import('@/contexts/auth-context')>()),
+  useAuth: () => ({ user: h.user, firebaseAvailable: h.firebaseAvailable }),
 }));
-vi.mock('@/contexts/storage-context', () => ({ useStorage: () => ({ driver: { mode: h.mode } }) }));
-vi.mock('@/contexts/project-list-context', () => ({ useProjectList: () => ({ projects: [] }) }));
 
 import { InvitationBanner } from '../invitation-banner';
 
@@ -34,7 +32,6 @@ const words = (r: HTMLElement) => live(r).textContent?.replace(/\s+/g, ' ').trim
 beforeEach(() => {
   h.state = { kind: 'idle' };
   h.user = null;
-  h.mode = 'cloud';
   h.firebaseAvailable = true;
 });
 
@@ -51,10 +48,18 @@ describe('each state', () => {
     expect(view.container.innerHTML).toBe('');
   });
 
-  it('invited (pre_auth, signed out): info, with both sign-in buttons', () => {
+  it('invited (pre_auth, signed out): info, with the two sign-in buttons and the ×', () => {
     const r = shown({ kind: 'pre_auth', tokenId: 't' }, null);
     expect(r.className).toBe('sf-notice sf-notice--info');
-    expect(r.querySelectorAll('button')).toHaveLength(3);
+    expect(words(r)).toMatch(/^You've been invited to a SPERT® CFD project\. Sign in with the email address that received this invitation\.Sign in with GoogleSign in with Microsoft$/);
+    expect([...r.querySelectorAll('button')].map((b) => b.disabled)).toEqual([false, false, false]);
+  });
+
+  it('invited, in a build with no sign-in: the two buttons are off, and it says why (W-4)', () => {
+    h.firebaseAvailable = false;
+    const r = shown({ kind: 'pre_auth', tokenId: 't' }, null);
+    expect(words(r)).toMatch(/Sign-in isn't available in this build\.$/);
+    expect([...r.querySelectorAll('button')].map((b) => b.disabled)).toEqual([true, true, false]);
   });
 
   it('claiming: info, "Verifying invitation…", and only the ×', () => {
@@ -64,20 +69,10 @@ describe('each state', () => {
     expect(r.querySelectorAll('button')).toHaveLength(1);
   });
 
-  it('claimed in cloud mode: success, the names, no hint', () => {
+  it('claimed: success, and the names', () => {
     const r = shown({ kind: 'claimed', modelNames: ['Team board', 'Untitled'] });
     expect(r.className).toBe('sf-notice sf-notice--success');
     expect(words(r)).toBe('You’ve been added to Team board, Untitled.');
-  });
-
-  it('claimed in local mode: the hint, singular and plural (R13)', () => {
-    h.mode = 'local';
-    expect(words(shown({ kind: 'claimed', modelNames: ['Team board'] }))).toBe(
-      'You’ve been added to Team board.Switch to Cloud Storage in Settings → Storage to view it.',
-    );
-    expect(words(shown({ kind: 'claimed', modelNames: ['A', 'B'] }))).toBe(
-      'You’ve been added to A, B.Switch to Cloud Storage in Settings → Storage to view them.',
-    );
   });
 
   it('claimed_elsewhere: success, naming the other app', () => {

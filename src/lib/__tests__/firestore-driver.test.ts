@@ -10,9 +10,22 @@ import type { Project } from '@/types';
 const mockSetDoc = vi.fn().mockResolvedValue(undefined);
 const mockDeleteDoc = vi.fn().mockResolvedValue(undefined);
 const mockGetDoc = vi.fn();
-const mockGetDocFromCache = vi.fn();
 const mockGetDocFromServer = vi.fn();
 const mockGetDocs = vi.fn();
+// v0.27.0: a save is a transaction. It reads `account.doc`, and its writes are
+// recorded as `mockTxSet(ref, data, options)`. `account.refuse` fails the commit.
+const mockTxSet = vi.fn();
+const account: { doc: Record<string, unknown> | null; refuse: unknown } = { doc: null, refuse: null };
+const mockRunTransaction = vi.fn(async (_db: unknown, fn: (tx: unknown) => Promise<unknown>, _options?: unknown) => {
+  const result = await fn({
+    get: async () => {
+      if (account.refuse) throw account.refuse;
+      return { exists: () => account.doc !== null, data: () => account.doc ?? undefined };
+    },
+    set: (...args: unknown[]) => mockTxSet(...args),
+  });
+  return result;
+});
 const mockOnSnapshot = vi.fn();
 const mockDoc = vi.fn((_db, _col, id) => ({ id, path: `${_col}/${id}` }));
 const mockCollection = vi.fn((_db, col) => ({ id: col }));
@@ -40,9 +53,12 @@ vi.mock('firebase/firestore', () => ({
   setDoc: (...args: Parameters<typeof mockSetDoc>) => mockSetDoc(...args),
   deleteDoc: (...args: Parameters<typeof mockDeleteDoc>) => mockDeleteDoc(...args),
   getDoc: (...args: Parameters<typeof mockGetDoc>) => mockGetDoc(...args),
-  getDocFromCache: (...args: Parameters<typeof mockGetDocFromCache>) => mockGetDocFromCache(...args),
   getDocFromServer: (...args: Parameters<typeof mockGetDocFromServer>) => mockGetDocFromServer(...args),
-  getDocs: (...args: Parameters<typeof mockGetDocs>) => mockGetDocs(...args),
+  // The project list is read from the server or not at all (v0.27.0): `getDocs`
+  // answers offline from the cache, so a list read that used it fails here.
+  getDocs: () => Promise.reject(new Error('the list was read with getDocs')),
+  getDocsFromServer: (...args: Parameters<typeof mockGetDocs>) => mockGetDocs(...args),
+  runTransaction: (...args: Parameters<typeof mockRunTransaction>) => mockRunTransaction(...args),
   onSnapshot: (...args: Parameters<typeof mockOnSnapshot>) => mockOnSnapshot(...args),
   // Must be EXPORTED here, not merely declared above: firestore-driver.ts
   // imports arrayUnion/arrayRemove at module scope, and a factory that omits
@@ -100,6 +116,9 @@ function sampleProject(overrides?: Partial<Project>): Project {
   };
 }
 
+/** The person renames `from`, as it is on their screen. */
+const renamed = (from: Project, name = 'Renamed'): [Project, Project] => [{ ...from, name }, from];
+
 // ── Tests ────────────────────────────────────────────────
 
 beforeEach(() => {
@@ -107,6 +126,8 @@ beforeEach(() => {
   store = {};
   // Default: settings doc doesn't exist (no project order)
   mockGetDoc.mockResolvedValue({ exists: () => false, data: () => null });
+  account.doc = { ...sampleProject() };
+  account.refuse = null;
 });
 
 describe('FirestoreDriver', () => {
@@ -141,49 +162,50 @@ describe('FirestoreDriver', () => {
     });
   });
 
+  // v0.27.0: what a save does with a collaborator's change, with failures and with
+  // a listener is in save-queue.test.ts, save-failures.test.ts and save-generator/.
   describe('saveProject', () => {
-    it('uses mergeFields and does NOT include owner/members/schemaVersion', async () => {
-      vi.useFakeTimers();
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it('writes the changed field alone, by name, and never owner, members, schemaVersion or the change log', async () => {
       const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
-      const project = sampleProject();
+      const saved = driver.saveProject(...renamed(sampleProject()));
+      await vi.advanceTimersByTimeAsync(199);
+      expect(mockRunTransaction).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await saved;
 
-      const savePromise = driver.saveProject(project);
-      vi.advanceTimersByTime(250); // past 200ms debounce
-      await savePromise;
-
-      expect(mockSetDoc).toHaveBeenCalled();
-      const [, docData, options] = mockSetDoc.mock.calls[0];
-      // Order-agnostic: production may reorder keys without breaking semantics
-      expect(options.mergeFields).toEqual(
-        expect.arrayContaining(['name', 'updatedAt', 'workflow', 'snapshots', 'settings', '_version']),
-      );
-      expect(options.mergeFields).toHaveLength(6);
+      expect(mockTxSet).toHaveBeenCalledTimes(1);
+      const [ref, data, options] = mockTxSet.mock.calls[0];
+      expect(ref.path).toBe('spertcfd_projects/proj-1');
+      expect(data).toEqual({ name: 'Renamed', updatedAt: expect.any(String), _version: expect.any(String) });
+      expect([...options.mergeFields].sort()).toEqual(['_version', 'name', 'updatedAt']);
       expect(options).not.toHaveProperty('merge');
-      expect(docData.owner).toBeUndefined();
-      expect(docData.members).toBeUndefined();
-      expect(docData.schemaVersion).toBeUndefined();
-      expect(docData.name).toBe('Test Project');
-
-      vi.useRealTimers();
+      expect(mockSetDoc).not.toHaveBeenCalled(); // never outside a transaction
     });
 
-    it('strips undefined values from payload', async () => {
-      vi.useFakeTimers();
+    it('an edit that changes nothing writes nothing', async () => {
       const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
       const project = sampleProject();
-      // wipLimit is undefined on the backlog state
-      expect(project.workflow[0].wipLimit).toBeUndefined();
+      const saved = driver.saveProject({ ...project }, project);
+      await vi.advanceTimersByTimeAsync(1000);
+      await expect(saved).resolves.toBeUndefined();
+      expect(mockRunTransaction).not.toHaveBeenCalled();
+    });
 
-      const savePromise = driver.saveProject(project);
-      vi.advanceTimersByTime(250); // past 200ms debounce
-      await savePromise;
+    it('a value taken away leaves no undefined in the payload', async () => {
+      const base = sampleProject();
+      const limited = { ...base, workflow: base.workflow.map((s, i) => (i === 0 ? { ...s, wipLimit: 3 } : s)) };
+      account.doc = { ...limited };
+      const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
+      const unlimited = { ...limited, workflow: limited.workflow.map((s) => ({ ...s, wipLimit: undefined })) };
+      void driver.saveProject(unlimited, limited);
+      await vi.advanceTimersByTimeAsync(250);
 
-      const [, docData] = mockSetDoc.mock.calls[0];
-      // Check that the workflow state doesn't have an explicit undefined wipLimit
-      const serialized = JSON.stringify(docData);
-      expect(serialized).not.toContain('"wipLimit"');
-
-      vi.useRealTimers();
+      const written = mockTxSet.mock.calls[0][1].workflow as Array<Record<string, unknown>>;
+      expect(written.map((s) => s.id)).toEqual(['backlog', 'done']);
+      expect(written.filter((s) => 'wipLimit' in s)).toEqual([]);
     });
   });
 
@@ -301,62 +323,29 @@ describe('FirestoreDriver', () => {
   });
 
   describe('flush', () => {
-    it('fires pending debounced writes immediately', async () => {
+    it('sends a waiting save at once, and settles when it is on the account', async () => {
       vi.useFakeTimers();
       const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
-      const project = sampleProject();
-
-      // Start a debounced save but don't advance timers
-      driver.saveProject(project);
-      expect(mockSetDoc).not.toHaveBeenCalled();
-
-      // Flush should write immediately
-      driver.flush();
-      expect(mockSetDoc).toHaveBeenCalled();
-
-      vi.useRealTimers();
-    });
-
-    it('resolves pending saveProject promises after firing', async () => {
-      vi.useFakeTimers();
-      const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
-      const project = sampleProject();
-
-      const promise = driver.saveProject(project);
-      driver.flush();
-      await expect(promise).resolves.toBeUndefined();
-
+      const saved = driver.saveProject(...renamed(sampleProject()));
+      expect(mockRunTransaction).not.toHaveBeenCalled();
+      const flushed = driver.flush();
+      expect(mockRunTransaction).toHaveBeenCalledTimes(1);
+      await expect(flushed).resolves.toBeUndefined();
+      await expect(saved).resolves.toBeUndefined();
+      expect(mockTxSet).toHaveBeenCalledTimes(1);
       vi.useRealTimers();
     });
   });
 
   describe('cancelPendingSaves', () => {
-    it('clears pending timers without firing setDoc', async () => {
+    it('drops a waiting save without sending it, and settles its promise', async () => {
       vi.useFakeTimers();
       const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
-      const project = sampleProject();
-
-      driver.saveProject(project);
-      expect(mockSetDoc).not.toHaveBeenCalled();
-
+      const saved = driver.saveProject(...renamed(sampleProject()));
       driver.cancelPendingSaves();
-
-      // Advance past the debounce window — setDoc must NOT fire.
-      vi.advanceTimersByTime(5000);
-      expect(mockSetDoc).not.toHaveBeenCalled();
-
-      vi.useRealTimers();
-    });
-
-    it('resolves (does not reject) outstanding saveProject promises', async () => {
-      vi.useFakeTimers();
-      const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
-      const promise = driver.saveProject(sampleProject());
-
-      driver.cancelPendingSaves();
-
-      await expect(promise).resolves.toBeUndefined();
-
+      await expect(saved).resolves.toBeUndefined();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(mockRunTransaction).not.toHaveBeenCalled();
       vi.useRealTimers();
     });
 
@@ -368,108 +357,39 @@ describe('FirestoreDriver', () => {
       }).not.toThrow();
     });
 
-    it('leaves the driver usable for future saves', async () => {
+    it('stops the driver for good: an edit given after it is not sent (v0.27.0)', async () => {
       vi.useFakeTimers();
       const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
-      const p1 = sampleProject({ id: 'p1' });
-      const p2 = sampleProject({ id: 'p2' });
-
-      driver.saveProject(p1);
       driver.cancelPendingSaves();
-      expect(mockSetDoc).not.toHaveBeenCalled();
-
-      driver.saveProject(p2);
-      await vi.advanceTimersByTimeAsync(1000);
-      expect(mockSetDoc).toHaveBeenCalledTimes(1);
-
+      void driver.saveProject(...renamed(sampleProject()));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(mockRunTransaction).not.toHaveBeenCalled();
       vi.useRealTimers();
     });
   });
 
   describe('saveProject promise semantics', () => {
-    it('rejects when setDoc throws', async () => {
-      vi.useFakeTimers();
-      mockSetDoc.mockRejectedValueOnce(new Error('PERMISSION_DENIED'));
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it('rejects when the save is given up', async () => {
+      account.refuse = Object.assign(new Error('denied'), { code: 'permission-denied' });
       const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
-
-      const promise = driver.saveProject(sampleProject());
-      // Attach a handler synchronously to prevent the microtask queue
-      // from briefly observing an unhandled rejection when the mock
-      // settles after advanceTimersByTimeAsync.
-      const expectation = expect(promise).rejects.toThrow('PERMISSION_DENIED');
+      const refused = expect(driver.saveProject(...renamed(sampleProject()))).rejects.toMatchObject({ code: 'permission-denied' });
       await vi.advanceTimersByTimeAsync(1000);
-      await expectation;
-
-      vi.useRealTimers();
+      await refused;
     });
 
-    it('resolves the superseded promise when a second save replaces it', async () => {
-      vi.useFakeTimers();
+    it('two edits within the wait go in one transaction, and both promises settle', async () => {
       const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
       const project = sampleProject();
-
-      const first = driver.saveProject(project);
-      // Re-save within the debounce window — supersedes the first.
-      const second = driver.saveProject(project);
-
-      await expect(first).resolves.toBeUndefined();
-
+      const first = driver.saveProject(...renamed(project, 'One'));
+      const second = driver.saveProject(...renamed({ ...project, name: 'One' }, 'Two'));
       await vi.advanceTimersByTimeAsync(1000);
-      await expect(second).resolves.toBeUndefined();
-      expect(mockSetDoc).toHaveBeenCalledTimes(1);
-
-      vi.useRealTimers();
+      await expect(Promise.all([first, second])).resolves.toEqual([undefined, undefined]);
+      expect(mockTxSet).toHaveBeenCalledTimes(1);
+      expect(mockTxSet.mock.calls[0][1].name).toBe('Two');
     });
-  });
-});
-
-// ── Pass 6: C1 — mergeFields write semantics ─────────────────────────────────
-describe('saveProject — mergeFields semantics (C1)', () => {
-  beforeEach(() => {
-    store = {};
-    vi.clearAllMocks();
-    mockGetDoc.mockResolvedValue({ exists: () => false });
-  });
-  it('mergeFields list contains all required data keys', async () => {
-    vi.useFakeTimers();
-    const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
-    driver.saveProject(sampleProject());
-    vi.advanceTimersByTime(250); // past 200ms debounce
-    await Promise.resolve();
-    const [, , options] = mockSetDoc.mock.calls[0];
-    const fields: string[] = options.mergeFields;
-    expect(fields).toContain('name');
-    expect(fields).toContain('updatedAt');
-    expect(fields).toContain('workflow');
-    expect(fields).toContain('snapshots');
-    expect(fields).toContain('settings');
-    expect(fields).toContain('_version');
-    vi.useRealTimers();
-  });
-  it('mergeFields list excludes ACL and fingerprint fields', async () => {
-    vi.useFakeTimers();
-    const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
-    driver.saveProject(sampleProject());
-    vi.advanceTimersByTime(250); // past 200ms debounce
-    await Promise.resolve();
-    const [, , options] = mockSetDoc.mock.calls[0];
-    const fields: string[] = options.mergeFields;
-    expect(fields).not.toContain('owner');
-    expect(fields).not.toContain('members');
-    expect(fields).not.toContain('schemaVersion');
-    expect(fields).not.toContain('_originRef');
-    expect(fields).not.toContain('_changeLog');
-    vi.useRealTimers();
-  });
-  it('flush() also uses mergeFields (not merge)', () => {
-    vi.useFakeTimers();
-    const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
-    driver.saveProject(sampleProject());
-    driver.flush();
-    const [, , options] = mockSetDoc.mock.calls[0];
-    expect(options).toHaveProperty('mergeFields');
-    expect(options).not.toHaveProperty('merge');
-    vi.useRealTimers();
   });
 });
 
@@ -504,6 +424,9 @@ describe('onProjectChange — permission-denied handling (I2)', () => {
     savedDispatchEvent = (globalThis as Record<string, unknown>).dispatchEvent as
       ((e: Event) => boolean) | undefined;
     (globalThis as Record<string, unknown>).dispatchEvent = vi.fn(() => true);
+    // v0.27.0: the driver sends what waits when the browser is back online.
+    vi.stubGlobal('addEventListener', vi.fn());
+    vi.stubGlobal('removeEventListener', vi.fn());
     mockOnSnapshot.mockImplementation((_ref, _successCb, errorCb) => {
       capturedErrorCb = errorCb;
       return mockUnsub;
@@ -511,6 +434,7 @@ describe('onProjectChange — permission-denied handling (I2)', () => {
     mockGetDoc.mockResolvedValue({ exists: () => false });
   });
   afterEach(() => {
+    vi.unstubAllGlobals();
     // Restore dispatchEvent to pre-test state (undefined in Node 22)
     (globalThis as Record<string, unknown>).dispatchEvent = savedDispatchEvent;
     // Remove the window polyfill (configurable: true allows this)
@@ -572,16 +496,6 @@ describe('createProject — schemaVersion uses SCHEMA_VERSION constant (K2)', ()
     await driver.createProject(sampleProject());
     const [, payload] = mockSetDoc.mock.calls[0];
     expect(payload.schemaVersion).toBe(SCHEMA_VERSION);
-  });
-  it('saveProject does NOT write schemaVersion (excluded from mergeFields)', async () => {
-    vi.useFakeTimers();
-    const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
-    driver.saveProject(sampleProject());
-    vi.advanceTimersByTime(250); // past 200ms debounce (post-Pass-7 constant)
-    await Promise.resolve();
-    const [, payload] = mockSetDoc.mock.calls[0];
-    expect(payload).not.toHaveProperty('schemaVersion');
-    vi.useRealTimers();
   });
 });
 
@@ -813,14 +727,14 @@ describe('mapDocToProject — updatedAt normalisation (PC-1 layer 1)', () => {
   }
 
   it.each(RECOVERS_THE_INSTANT)('%s -> the ISO of that instant', async (_label, shape) => {
-    mockGetDoc.mockResolvedValueOnce(docWith(shape));
+    mockGetDocFromServer.mockResolvedValueOnce(docWith(shape));
     const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
     const project = await driver.loadProject('p1');
     expect(project?.updatedAt).toBe(EXPECTED_ISO);
   });
 
   it.each(NO_RECOVERABLE_INSTANT)('%s -> undefined, never a substituted date', async (_label, shape) => {
-    mockGetDoc.mockResolvedValueOnce(docWith(shape));
+    mockGetDocFromServer.mockResolvedValueOnce(docWith(shape));
     const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
     const project = await driver.loadProject('p1');
     // ⚠️ `undefined` specifically: `''` is itself a crashing shape and `null`
@@ -836,7 +750,7 @@ describe('mapDocToProject — updatedAt normalisation (PC-1 layer 1)', () => {
   it.each(NO_RECOVERABLE_INSTANT)('%s -> one warning, naming neither the project nor the value', async (_label, shape) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      mockGetDoc.mockResolvedValueOnce(docWith(shape));
+      mockGetDocFromServer.mockResolvedValueOnce(docWith(shape));
       await createFirestoreDriver(TEST_UID, FAKE_DB).loadProject('p1');
       const calls = warn.mock.calls.filter((c) => String(c[0]).includes('updatedAt'));
       expect(calls).toEqual([["[SPERT CFD] cloud-load: a project's updatedAt carries no recoverable instant; left unset, not stamped"]]);
@@ -848,7 +762,7 @@ describe('mapDocToProject — updatedAt normalisation (PC-1 layer 1)', () => {
   it('control: a recoverable instant logs nothing', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      mockGetDoc.mockResolvedValueOnce(docWith(EXPECTED_ISO));
+      mockGetDocFromServer.mockResolvedValueOnce(docWith(EXPECTED_ISO));
       await createFirestoreDriver(TEST_UID, FAKE_DB).loadProject('p1');
       expect(warn.mock.calls.filter((c) => String(c[0]).includes('updatedAt'))).toEqual([]);
     } finally {
@@ -896,20 +810,19 @@ describe('creates in flight (QC26 Q01)', () => {
     mockOnSnapshot.mockImplementation(() => vi.fn());
   });
 
-  it('loadProject reads the local cache while the create is in flight, and the server once it lands', async () => {
+  it('loadProject gives the new project while the create is in flight, and asks the server once it lands', async () => {
     const held = holdCreate();
-    mockGetDocFromCache.mockResolvedValueOnce(snapNamed('From cache'));
     const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
     const created = driver.createProject(sampleProject());
 
-    expect((await driver.loadProject('proj-1'))?.name).toBe('From cache');
-    expect(mockGetDoc).not.toHaveBeenCalled();
+    // v0.27.0: from the driver's own copy; until then, from the SDK's cache.
+    expect((await driver.loadProject('proj-1'))?.name).toBe('Test Project');
+    expect(mockGetDocFromServer).not.toHaveBeenCalled();
 
     held.land();
     await created;
-    mockGetDoc.mockResolvedValueOnce(snapNamed('From server'));
+    mockGetDocFromServer.mockResolvedValueOnce(snapNamed('From server'));
     expect((await driver.loadProject('proj-1'))?.name).toBe('From server');
-    expect(mockGetDocFromCache).toHaveBeenCalledTimes(1);
   });
 
   it('onProjectChange waits for an in-flight create before it listens', async () => {
@@ -950,26 +863,8 @@ describe('creates in flight (QC26 Q01)', () => {
     await flush();
     expect(mockOnSnapshot).not.toHaveBeenCalled();
 
-    mockGetDoc.mockResolvedValueOnce({ exists: () => false, data: () => null });
-    await driver.loadProject('proj-1');
-    expect(mockGetDoc).toHaveBeenCalledTimes(1);
-    expect(mockGetDocFromCache).not.toHaveBeenCalled();
-  });
-
-  it('a cache miss during an in-flight create waits for the create before asking the server', async () => {
-    const held = holdCreate();
-    mockGetDocFromCache.mockRejectedValueOnce(Object.assign(new Error('miss'), { code: 'unavailable' }));
-    mockGetDoc.mockResolvedValueOnce(snapNamed('From server'));
-    const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
-    const created = driver.createProject(sampleProject());
-    const loading = driver.loadProject('proj-1');
-    await flush();
-    expect(mockGetDoc).not.toHaveBeenCalled(); // a get now would be denied
-
-    held.land();
-    await created;
-    expect((await loading)?.name).toBe('From server');
-    expect(mockGetDoc).toHaveBeenCalledTimes(1);
+    mockGetDocFromServer.mockRejectedValueOnce(denied()); // no document: the rules refuse the read
+    await expect(driver.loadProject('proj-1')).rejects.toMatchObject({ code: 'permission-denied' });
   });
 
   it('createProject settles on the project write: a refused projectOrder append is logged, not thrown', async () => {
@@ -1056,14 +951,14 @@ describe('cloud reads (v0.16.4)', () => {
     const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
     const callback = vi.fn();
     let deliver!: (snap: unknown) => Promise<void>;
-    mockOnSnapshot.mockImplementation((_query, cb) => {
+    mockOnSnapshot.mockImplementation((_query, _options, cb) => {
       deliver = cb;
       return () => {};
     });
     driver.onProjectListChange(callback);
 
     await deliver({
-      metadata: { hasPendingWrites: false },
+      metadata: { hasPendingWrites: false, fromCache: false },
       forEach: (cb: (doc: { id: string; data: () => Record<string, unknown> }) => void) => {
         cb({ id: 'p2', data: () => ({ name: 12 }) });
       },
@@ -1097,13 +992,13 @@ describe('cloud reads (v0.16.4)', () => {
     const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
     const callback = vi.fn();
     let deliver!: (snap: unknown) => Promise<void>;
-    mockOnSnapshot.mockImplementation((_query, cb) => {
+    mockOnSnapshot.mockImplementation((_query, _options, cb) => {
       deliver = cb;
       return () => {};
     });
     driver.onProjectListChange(callback);
     await deliver({
-      metadata: { hasPendingWrites: false },
+      metadata: { hasPendingWrites: false, fromCache: false },
       forEach: (cb: (doc: { id: string; data: () => Record<string, unknown> }) => void) => {
         cb({ id: 'p3', data: () => ({ name: 'Shared', owner: 'other', members: { other: 'owner', [TEST_UID]: 'viewer' } }) });
       },
@@ -1113,7 +1008,7 @@ describe('cloud reads (v0.16.4)', () => {
 
   it('loadProject loads a project with the parts it cannot read set aside', async () => {
     const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
-    mockGetDoc.mockResolvedValue({ exists: () => true, id: 'p2', data: hostileDoc });
+    mockGetDocFromServer.mockResolvedValue({ exists: () => true, id: 'p2', data: hostileDoc });
 
     expectGuarded(await driver.loadProject('p2'));
   });
@@ -1134,7 +1029,7 @@ describe('cloud reads (v0.16.4)', () => {
   it('loads a project the app wrote exactly as stored', async () => {
     const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
     const stored = { ...sampleProject({ snapshots: [{ date: '2026-01-01', counts: { backlog: 2, done: 1 } }] }), owner: TEST_UID, members: { [TEST_UID]: 'owner' } };
-    mockGetDoc.mockResolvedValue({ exists: () => true, id: 'proj-1', data: () => JSON.parse(JSON.stringify(stored)) });
+    mockGetDocFromServer.mockResolvedValue({ exists: () => true, id: 'proj-1', data: () => JSON.parse(JSON.stringify(stored)) });
 
     const loaded = await driver.loadProject('proj-1');
 
@@ -1209,23 +1104,21 @@ describe('positioned create (v0.19.0, DASH26 O22)', () => {
     expect(wholeOrderWrites()).toEqual([['own', 'shA', 'shB', 'new']]);
   });
 
-  it('F3: the create is in flight from the call, so a read during the order read waits for the create instead of asking the server', async () => {
+  it('F3: the create is in flight from the call, so a read during the order read does not ask the server', async () => {
     const calls = journal();
     let releaseRead!: () => void;
     mockGetDoc.mockImplementationOnce((ref: { path: string }) => {
       calls.push(`get:${ref.path}`);
       return new Promise((resolve) => { releaseRead = () => resolve(orderSnap(['src'])); });
     });
-    mockGetDocFromCache.mockRejectedValue(new Error('not in cache'));
     const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
     const created = driver.createProject(sampleProject({ id: 'new' }), { after: 'src', shownIds: ['src'] });
-    const read = driver.loadProject('new');
+    expect((await driver.loadProject('new'))?.name).toBe('Test Project');
     await flush();
-    expect(calls.filter((c) => c === 'get:spertcfd_projects/new')).toEqual([]);
+    expect(calls).toEqual([`get:${settingsPath}`]); // the project itself is not written yet
+    expect(mockGetDocFromServer).not.toHaveBeenCalled();
     releaseRead();
     await created;
-    await read;
-    expect(calls.indexOf('get:spertcfd_projects/new')).toBeGreaterThan(calls.indexOf('set:spertcfd_projects/new'));
   });
 
   it('F1: two positioned creates take turns: the second reads the order only after the first issued its order write', async () => {
@@ -1494,42 +1387,5 @@ describe('tile colour and archive (v0.21.0)', () => {
       expect(mockGetDocFromServer).not.toHaveBeenCalled();
       expect(driver.getProjectPrefs()).toEqual({ status: 'ready', prefs: { a: { archived: true } } });
     });
-  });
-});
-
-// v0.21.0 (PR #115, CI run 45112517962): a delete refused although it landed
-// (its first commit applied, the retry then refused against a missing document).
-describe('deleteProject after a refusal', () => {
-  const denied = () => Object.assign(new Error('denied'), { code: 'permission-denied' });
-  const settingsWrites = () => mockSetDoc.mock.calls.filter(([ref]) => ref.path.startsWith('spertcfd_settings/'));
-
-  it('a refusal for a project the server no longer holds is a delete made: the order write follows', async () => {
-    mockDeleteDoc.mockRejectedValueOnce(denied());
-    mockGetDocFromServer.mockRejectedValueOnce(denied()); // a member's read of a missing document is refused
-    const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
-    await expect(driver.deleteProject('gone')).resolves.toBeUndefined();
-    expect(settingsWrites()).toHaveLength(1);
-  });
-
-  it('a refusal for a project still there stands, and nothing else is written', async () => {
-    mockDeleteDoc.mockRejectedValueOnce(denied());
-    mockGetDocFromServer.mockResolvedValueOnce({ exists: () => true });
-    const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
-    await expect(driver.deleteProject('kept')).rejects.toMatchObject({ code: 'permission-denied' });
-    expect(settingsWrites()).toHaveLength(0);
-  });
-
-  it('a refusal the server cannot be asked about stands (offline)', async () => {
-    mockDeleteDoc.mockRejectedValueOnce(denied());
-    mockGetDocFromServer.mockRejectedValueOnce(Object.assign(new Error('offline'), { code: 'unavailable' }));
-    const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
-    await expect(driver.deleteProject('unknown')).rejects.toMatchObject({ code: 'permission-denied' });
-  });
-
-  it('any other failure stands without a read', async () => {
-    mockDeleteDoc.mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'unavailable' }));
-    const driver = createFirestoreDriver(TEST_UID, FAKE_DB);
-    await expect(driver.deleteProject('x')).rejects.toMatchObject({ code: 'unavailable' });
-    expect(mockGetDocFromServer).not.toHaveBeenCalled();
   });
 });

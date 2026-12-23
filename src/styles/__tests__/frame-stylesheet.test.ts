@@ -16,9 +16,9 @@ import { describe, it, expect } from 'vitest';
  */
 const SRC = join(process.cwd(), 'src');
 const FRAME = join(SRC, 'styles', 'spert-frame.css');
-// v0.24.0 (FRAME26 pass 3): stylesheet v4, which adds the About page (.sf-about).
-const MD5 = '7f8e40a37b008027e06123fe13e1b2f8';
-const VERSION = '"4"';
+// v0.27.0 (ACCT26): stylesheet v5, which adds the mark in running text (.sf-mark--inline).
+const MD5 = '75b9b3d3d26eedb13c7040a56ba7e74d';
+const VERSION = '"5"';
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

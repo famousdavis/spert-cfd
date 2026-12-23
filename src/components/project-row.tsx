@@ -9,6 +9,7 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { UNNAMED_PROJECT } from '@/lib/cloud-load-guards';
 import { tileMetaLines, type ProjectStats } from '@/lib/project-tile-meta';
+import { KEPT_COPY_MARKER } from '@/lib/spert-account';
 import type { TileAccess } from '@/lib/tile-access';
 import { DragHandle } from './icons/drag-handle';
 import type { ProjectColor } from '@/lib/project-prefs';
@@ -67,6 +68,8 @@ export interface ProjectTileProps {
   color?: ProjectColor;
   /** v0.21.0: archived by this person (O50: half the tint, dashed, the meta colour, "Archived"). */
   archived?: boolean;
+  /** v0.27.0: signed out, this project was copied into an account and kept here. */
+  keptCopy?: boolean;
   /** Why Tile color, Archive and Unarchive cannot be used now (O54, O60), or null. */
   prefsBlockedReason?: string | null;
   /** Why the tile cannot be dragged now (O54), or null. */
@@ -170,6 +173,7 @@ export function ProjectTile({
   leaving = false,
   color,
   archived = false,
+  keptCopy = false,
   prefsBlockedReason = null,
   dragBlockedReason = null,
   colorOpen = false,
@@ -237,6 +241,7 @@ export function ProjectTile({
           {line}
         </p>
       ))}
+      {keptCopy && <p className={META}>{KEPT_COPY_MARKER}</p>}
       <div className={ACTIONS}>
         <div className={`${REVEAL} ${ABOVE_OPEN}`}>
           {showShare && <ShareIconButton onClick={() => onShare(id)} ariaLabel={`Share ${display}`} title="Share project" />}

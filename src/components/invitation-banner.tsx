@@ -4,25 +4,24 @@
 
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useAuth } from '@/contexts/auth-context';
-import { useProjectList } from '@/contexts/project-list-context';
-import { useStorage } from '@/contexts/storage-context';
 import { useInvitationLanding, type InvitationLandingState } from '@/hooks/use-invitation-landing';
 import {
   CLAIMING_MESSAGE,
   claimedElsewhereMessage,
-  claimedLocalHint,
   describeClaimFailure,
 } from '@/lib/claim-wording';
-import { GoogleLogo } from '@/components/icons/google-logo';
-import { MicrosoftLogo } from '@/components/icons/microsoft-logo';
+import { CFD_WORDS } from '@/lib/account/words';
+import { invitationSignedOutText } from '@/lib/spert-account';
+import { Segments } from './account/segments';
+import { SignInChoices } from './account/sign-in';
 
 type Visible = Exclude<InvitationLandingState, { kind: 'idle' }>;
 
 /**
  * What the banner shows. 'pre_auth' with a signed-in user is shown as
- * 'claiming' (WI-3 ruling R10): the claim fires before setUser, and the hook's
+ * 'claiming' (WI-3 ruling R10): the claim fires before the page shows the user, and the hook's
  * sign-in edge follows the user one commit later, so that pairing is rendered
  * once. Showing the sign-in buttons to a signed-in person, or nothing (which
  * would unmount the live region), are both wrong there.
@@ -43,83 +42,20 @@ const VARIANT: Readonly<Record<Shown, string>> = {
   failed: 'sf-notice--caution',
 };
 
-const SIGN_IN_BUTTON =
-  'flex items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50';
-
-/** The invited state: the Google and Microsoft sign-in buttons, or why there are none. */
-function Invited({ firebaseAvailable }: { firebaseAvailable: boolean }) {
-  const { signInWithGoogle, signInWithMicrosoft } = useAuth();
-  const [busy, setBusy] = useState<'google' | 'microsoft' | null>(null);
-
-  const handleSignIn = async (provider: 'google' | 'microsoft') => {
-    setBusy(provider);
-    try {
-      if (provider === 'google') await signInWithGoogle();
-      else await signInWithMicrosoft();
-      // useInvitationLanding moves to 'claiming' once the user is set, then
-      // to the claim's outcome. If sign-in failed, the sessionStorage token
-      // stays put so a retry still works.
-    } catch {
-      // AuthContext surfaces sign-in errors via signInError; nothing
-      // to do here.
-    } finally {
-      setBusy(null);
-    }
-  };
-
+/** The invited state: the Account dialog's own two buttons, Terms dialog and errors. */
+function Invited() {
   return (
-    <>
-      <div className="font-medium">
-        You&rsquo;ve been invited to a SPERT CFD project.
-      </div>
-      {firebaseAvailable ? (
-        <>
-          <div className="mt-0.5 text-xs">
-            Sign in with the email address that received this
-            invitation to accept.
-          </div>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                void handleSignIn('google');
-              }}
-              disabled={busy !== null}
-              className={SIGN_IN_BUTTON}
-            >
-              <GoogleLogo />
-              {busy === 'google' ? 'Signing in…' : 'Sign in with Google'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                void handleSignIn('microsoft');
-              }}
-              disabled={busy !== null}
-              className={SIGN_IN_BUTTON}
-            >
-              <MicrosoftLogo />
-              {busy === 'microsoft' ? 'Signing in…' : 'Sign in with Microsoft'}
-            </button>
-          </div>
-        </>
-      ) : (
-        <div className="mt-0.5 text-xs">
-          Cloud sign-in is unavailable in this build.
-        </div>
-      )}
-    </>
+    <div className="flex flex-col gap-2">
+      <div className="font-medium"><Segments value={invitationSignedOutText(CFD_WORDS)} /></div>
+      <SignInChoices />
+    </div>
   );
 }
 
-function content(
-  shown: Shown,
-  state: Visible,
-  opts: { firebaseAvailable: boolean; localMode: boolean },
-): ReactNode {
+function content(shown: Shown, state: Visible): ReactNode {
   switch (shown) {
     case 'invited':
-      return <Invited firebaseAvailable={opts.firebaseAvailable} />;
+      return <Invited />;
     case 'claiming':
       return <div>{CLAIMING_MESSAGE}</div>;
     case 'claimed': {
@@ -128,12 +64,9 @@ function content(
       // is gone.
       const names = state.kind === 'claimed' ? state.modelNames : [];
       return (
-        <>
-          <div>
-            You&rsquo;ve been added to <span className="font-medium">{names.join(', ')}</span>.
-          </div>
-          {opts.localMode && <div className="mt-0.5">{claimedLocalHint(names.length)}</div>}
-        </>
+        <div>
+          You&rsquo;ve been added to <span className="font-medium">{names.join(', ')}</span>.
+        </div>
       );
     }
     case 'claimed_elsewhere':
@@ -150,7 +83,7 @@ function content(
  *
  *   invited            — `--info`, 'pre_auth' signed out, with the Google and Microsoft sign-in buttons
  *   claiming           — `--info`, "Verifying invitation…" (also 'pre_auth' signed in, R10)
- *   claimed            — `--success`, "You've been added to …", and in local mode where to see it (R13)
+ *   claimed            — `--success`, "You've been added to …"
  *   claimed_elsewhere  — `--success`, the claim landed in another SPERT app
  *   failed             — `--caution`, no invitation found, refused, or no answer (the hook's `settled`)
  *
@@ -164,17 +97,8 @@ function content(
  * sign-in buttons and the "×" keep their own look (not `.sf-notice-dismiss`).
  */
 export function InvitationBanner() {
-  // Read the local project count here (not inside the hook) so
-  // useInvitationLanding stays decoupled from project-list context.
-  // The hook gates its cloud-mode auto-flip on this value to prevent
-  // local-data-disappears UX when an invite-link click flips storage
-  // mode (Lessons 7, 28, 53).
-  const { projects } = useProjectList();
-  const { state, dismiss } = useInvitationLanding({
-    localProjectCount: projects.length,
-  });
-  const { user, firebaseAvailable } = useAuth();
-  const { driver } = useStorage();
+  const { state, dismiss } = useInvitationLanding();
+  const { user } = useAuth();
 
   if (state.kind === 'idle') return null;
 
@@ -188,7 +112,7 @@ export function InvitationBanner() {
       data-invitation-state={shown}
     >
       <div className="flex-1" aria-live="polite">
-        {content(shown, state, { firebaseAvailable, localMode: driver.mode === 'local' })}
+        {content(shown, state)}
       </div>
       <button
         type="button"

@@ -67,7 +67,9 @@ admin tool's campaign record is `spert-admin-tool/ACCOUNT-DELETION-SHARED-PROJEC
   When that copy is uploaded to the cloud again, the new document keeps the old history, so the account IDs of
   earlier actors come with it. An ID the SPERT admin tool replaced with `[deleted-user]` when it deleted that
   account comes back in the new document if the copy was kept before the deletion.
-- **Where:** `src/lib/cloud-migration.ts` `migrateLocalToCloud`, then `FirestoreDriver.createProject`.
+- **Where:** `src/lib/account/move.ts` (`create`, through `newProjectData` in `src/lib/firestore-helpers.ts`): a project
+  moved into an account takes its `_changeLog` along, a copy that "Keep a local copy" (v0.26.1 and older) left here or a
+  hold of unsent changes included. The "Keep a local copy" action is gone since v0.27.0.
 - **What was measured (2026-11-29, at `fb8e641`):** the upload writes `owner`, `members` and `_originRef` as the
   uploader's own, so only `_changeLog[].actor` carries other accounts. CFD shows the history nowhere, the cloud
   export strips it, and a local import drops it. It is seen only by reading the document directly, or in a later

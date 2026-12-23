@@ -41,7 +41,6 @@ vi.mock('@/contexts/auth-context', () => ({
 }));
 vi.mock('@/contexts/storage-context', () => ({
   useStorage: () => ({
-    mode: 'cloud',
     driver: {
       mode: 'cloud',
       loadProject: async () => project,

@@ -57,7 +57,7 @@ vi.mock('@/hooks/use-import-state', () => ({
 vi.mock('../import-preview-section', () => ({ ImportPreviewSection: () => <section aria-label="Import preview" /> }));
 vi.mock('../sharing-modal', () => ({ SharingModal: () => null }));
 
-import { ProjectsTab, CLOUD_PENDING_TEXT } from '../projects-tab';
+import { ProjectsTab } from '../projects-tab';
 
 const WELCOME = 'Welcome to SPERT® CFD';
 const panel = () => screen.queryByRole('region', { name: WELCOME });
@@ -119,22 +119,6 @@ describe('the welcome panel (R11, R27)', () => {
     expect(panel()).toBeNull();
   });
 
-  it('while the list loads with nothing listed: Forecaster\'s pending line, politely, and no panel (O21)', () => {
-    h.list.driverLoading = true;
-    render(<ProjectsTab onOpenInCfd={vi.fn()} onOpenSample={vi.fn()} />);
-    const line = screen.getByText(CLOUD_PENDING_TEXT);
-    expect(CLOUD_PENDING_TEXT).toBe('Loading your cloud projects — import will be available shortly.');
-    expect(line.getAttribute('role')).toBe('status');
-    expect(line.getAttribute('aria-live')).toBe('polite');
-    expect(panel()).toBeNull();
-  });
-
-  it('the pending line goes once something is listed, even while still loading', () => {
-    h.list.driverLoading = true;
-    h.list.projects = [{ id: 'a', name: 'Alpha' }];
-    render(<ProjectsTab onOpenInCfd={vi.fn()} onOpenSample={vi.fn()} />);
-    expect(screen.queryByText(CLOUD_PENDING_TEXT)).toBeNull();
-  });
 });
 
 describe('the panel\'s buttons (R12, Opus-R1b-1 -12)', () => {

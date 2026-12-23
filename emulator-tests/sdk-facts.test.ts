@@ -2,23 +2,49 @@
 // Licensed under the GNU General Public License v3.0.
 // See LICENSE file in the project root for full license text.
 
-// What the real SDK does, where the unit tier's mock says otherwise.
-//
-// src/lib/__tests__/firestore-driver.test.ts mocks onSnapshot to fire whatever
-// metadata a test hands it, so in that suite a client's own write can come
-// back to its own listener. The real SDK never delivers it: the local write's
-// snapshot carries hasPendingWrites (the driver's echo filter skips it), and
-// the server's acknowledgement changes metadata only, which onSnapshot does
-// not report without includeMetadataChanges. Code that relies on its own write
-// coming back (a rename applied through the listener, say) never sees it.
-// This file pins the fact itself, so the mock can be checked against it.
+// What the real SDK does with a device's own writes, and what the driver makes
+// of it. The unit tier's fake Firestore (src/lib/__tests__/fake-account.ts)
+// delivers nothing at an acknowledgement and brings a transaction's own commit
+// back by the listener; this file pins both facts, so the fake can be checked
+// against them.
+import { doc, onSnapshot, runTransaction, setDoc } from 'firebase/firestore'
 import { it, expect, afterEach } from 'vitest'
 import { createFirestoreDriver } from '@/lib/firestore-driver'
+import { PROJECTS_COL } from '@/lib/firestore-helpers'
 import { client, closeClients, newProject, sleep, track, uniqueId, waitFor } from './helpers'
 
 afterEach(closeClients)
 
-it("a device's own save never reaches its own listener; another device's save does", async () => {
+/** What a plain listener hears of a project's name, and whether the write was still pending. */
+async function namesHeard(uid: string) {
+  const db = client(uid)
+  const p = newProject(uniqueId('p'), 'Original')
+  await createFirestoreDriver(uid, db).createProject(p)
+  const ref = doc(db, PROJECTS_COL, p.id)
+  const heard: string[] = []
+  track(onSnapshot(ref, (s) => { heard.push(`${s.data()?.name}${s.metadata.hasPendingWrites ? ' (pending)' : ''}`) }))
+  expect(await waitFor(() => heard.length === 1)).toBe(true) // the listener is live
+  return { db, ref, heard }
+}
+
+it("a plain write is heard by the device's own listener at once, as pending, and its acknowledgement brings nothing", async () => {
+  const { ref, heard } = await namesHeard(uniqueId('u'))
+  await setDoc(ref, { name: 'Saved here' }, { mergeFields: ['name'] })
+  await sleep(1000)
+  expect(heard).toEqual(['Original', 'Saved here (pending)'])
+})
+
+it("a transaction's write is heard by the device's own listener once, from the server", async () => {
+  const { db, ref, heard } = await namesHeard(uniqueId('u'))
+  await runTransaction(db, async (tx) => {
+    await tx.get(ref)
+    tx.set(ref, { name: 'Saved here' }, { mergeFields: ['name'] })
+  })
+  await sleep(1000)
+  expect(heard).toEqual(['Original', 'Saved here'])
+})
+
+it("the driver gives a device its own edit before it is saved, then nothing older; another device's save is heard", async () => {
   const uid = uniqueId('u')
   const here = createFirestoreDriver(uid, client(uid))
   const p = newProject(uniqueId('p'), 'Original')
@@ -26,18 +52,18 @@ it("a device's own save never reaches its own listener; another device's save do
 
   const delivered: string[] = []
   const unsubscribe = track(here.onProjectChange(p.id, (x) => { if (x) delivered.push(x.name) }))
-  expect(await waitFor(() => delivered.length === 1)).toBe(true) // the listener is live
-  expect(delivered).toEqual(['Original'])
+  expect(await waitFor(() => delivered.length >= 1)).toBe(true) // the listener is live
+  expect(new Set(delivered)).toEqual(new Set(['Original']))
 
-  await here.saveProject({ ...p, name: 'Saved here' })
+  await here.saveProject({ ...p, name: 'Saved here' }, p)
   await sleep(1000)
   const elsewhere = createFirestoreDriver(uid, client(uid))
-  expect((await elsewhere.loadProject(p.id))?.name).toBe('Saved here') // it did land
-  expect(delivered).toEqual(['Original']) // and was not delivered back
+  const there = (await elsewhere.loadProject(p.id))!
+  expect(there.name).toBe('Saved here') // it did land
+  expect(delivered.at(-1)).toBe('Saved here')
+  expect(delivered.lastIndexOf('Original')).toBeLessThan(delivered.indexOf('Saved here'))
 
-  // Positive control: the same listener does hear another device's save.
-  await elsewhere.saveProject({ ...p, name: 'Saved elsewhere' })
-  expect(await waitFor(() => delivered.length === 2)).toBe(true)
+  await elsewhere.saveProject({ ...there, name: 'Saved elsewhere' }, there)
+  expect(await waitFor(() => delivered.at(-1) === 'Saved elsewhere')).toBe(true)
   unsubscribe()
-  expect(delivered).toEqual(['Original', 'Saved elsewhere'])
 })

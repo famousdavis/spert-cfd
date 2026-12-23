@@ -29,7 +29,8 @@ vi.mock('firebase/firestore', () => ({
   collection: (...args: Parameters<typeof mockCollection>) => mockCollection(...args),
   query: (...args: Parameters<typeof mockQuery>) => mockQuery(...args),
   where: (...args: Parameters<typeof mockWhere>) => mockWhere(...args),
-  getDocs: (...args: Parameters<typeof mockGetDocs>) => mockGetDocs(...args),
+  getDocs: vi.fn(),
+  getDocsFromServer: (...args: Parameters<typeof mockGetDocs>) => mockGetDocs(...args),
   onSnapshot: vi.fn(),
   runTransaction: vi.fn(),
 }));

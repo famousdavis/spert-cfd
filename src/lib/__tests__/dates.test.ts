@@ -2,10 +2,11 @@
 // Licensed under the GNU General Public License v3.0.
 // See LICENSE file in the project root for full license text.
 
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import {
   formatDate,
   formatDateShort,
+  formatDateTime,
   todayISO,
   daySpanBetween,
   isValidDate,
@@ -32,6 +33,23 @@ describe('formatDateShort', () => {
 
   it('handles single-digit days', () => {
     expect(formatDateShort('2024-03-01')).toBe('Mar 1');
+  });
+});
+
+describe('formatDateTime', () => {
+  it('is the date, then the time as the person\'s locale writes it', () => {
+    const moment = new Date(2024, 0, 15, 14, 5, 9);
+    const inGerman = vi.spyOn(Date.prototype, 'toLocaleTimeString').mockImplementation(function (this: Date, locales) {
+      expect(locales).toBeUndefined(); // the browser's own, not one of ours
+      return new Intl.DateTimeFormat('de-DE', { timeStyle: 'medium' }).format(this);
+    });
+    expect(formatDateTime(moment.toISOString())).toBe('Jan 15, 2024, 14:05:09');
+    inGerman.mockRestore();
+    expect(formatDateTime(moment.toISOString())).toBe(`Jan 15, 2024, ${moment.toLocaleTimeString()}`);
+  });
+
+  it('gives back what is no date', () => {
+    expect(formatDateTime('not a date')).toBe('not a date');
   });
 });
 

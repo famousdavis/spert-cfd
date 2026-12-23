@@ -12,14 +12,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render } from '@testing-library/react';
 
 const h = vi.hoisted(() => ({
-  mode: 'local' as 'local' | 'cloud',
   invite: { kind: 'pre_auth' } as { kind: 'idle' } | { kind: 'pre_auth' } | { kind: 'claimed'; modelNames: string[] },
 }));
-vi.mock('@/contexts/storage-context', () => ({ useStorage: () => ({ driver: { mode: h.mode } }) }));
 vi.mock('@/contexts/project-list-context', () => ({ useProjectList: () => ({ projects: [{ id: 'p1', name: 'Alpha' }] }) }));
 // `user: null` stated (v0.25.3, WI-3 contract note 29): the banner renders 'pre_auth' with a signed-in user as
 // 'claiming' (ruling R10, `user !== null`), so a mock without `user` would read as signed in.
-vi.mock('@/contexts/auth-context', () => ({ useAuth: () => ({ user: null, signInWithGoogle: vi.fn(), signInWithMicrosoft: vi.fn(), firebaseAvailable: true }) }));
+vi.mock('@/contexts/auth-context', async (real) => ({
+  ...(await real<typeof import('@/contexts/auth-context')>()), useAuth: () => ({ user: null, status: 'signedOut', firebaseAvailable: true }) }));
 vi.mock('@/hooks/use-invitation-landing', () => ({ useInvitationLanding: () => ({ state: h.invite, dismiss: vi.fn() }) }));
 
 import { FirstRunBanner } from '../first-run-banner';
@@ -43,7 +42,6 @@ function notice(ui: React.ReactElement) {
 beforeEach(() => {
   localStorage.clear();
   clearCloudSetAsideNotices();
-  h.mode = 'local';
   h.invite = { kind: 'pre_auth' };
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -81,7 +79,6 @@ describe('the app notices in the frame', () => {
     const buttons = [...pre.querySelectorAll('button')];
     expect(buttons.map((b) => b.getAttribute('aria-label') ?? text(b))).toEqual(['Sign in with Google', 'Sign in with Microsoft', 'Dismiss invitation banner']);
     for (const b of buttons) expect(b.classList.contains('sf-notice-dismiss'), text(b)).toBe(false);
-    expect(buttons[0].className).toContain('bg-blue-600');
     h.invite = { kind: 'claimed', modelNames: ['Alpha'] };
     const claimed = notice(<InvitationBanner />);
     expect(claimed.className).toBe('sf-notice sf-notice--success');

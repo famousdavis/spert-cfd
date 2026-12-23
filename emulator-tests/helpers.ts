@@ -2,6 +2,7 @@
 // Licensed under the GNU General Public License v3.0.
 // See LICENSE file in the project root for full license text.
 
+import { randomUUID } from 'node:crypto'
 import { vi } from 'vitest'
 import { initializeApp, deleteApp } from 'firebase/app'
 import {
@@ -68,7 +69,7 @@ export async function closeClients() {
 
 /** Unique per call, so tests never share a document or a user's settings. */
 export function uniqueId(prefix: string) {
-  return `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`
+  return `${prefix}${Date.now().toString(36)}${randomUUID().slice(0, 8)}`
 }
 
 /** The project ProjectListProvider.createProject builds. */
@@ -113,14 +114,43 @@ const DOCUMENTS = `http://${HOST_PORT}/v1/projects/${PROJECT_ID}/databases/(defa
  * replaced a fresh client per read, which answered "offline" once; it also
  * made one wrong answer permanent.
  */
-export async function serverSettings(uid: string): Promise<Record<string, unknown> | null> {
-  const res = await fetch(`${DOCUMENTS}/spertcfd_settings/${encodeURIComponent(uid)}`, {
+export const serverSettings = (uid: string) => serverDocument('spertcfd_settings', uid)
+
+/** `spertcfd_projects/{id}` as the server holds it, read the same way. */
+export const serverProject = (id: string) => serverDocument(PROJECTS_COL, id)
+
+async function serverDocument(collection: string, id: string): Promise<Record<string, unknown> | null> {
+  const res = await fetch(`${DOCUMENTS}/${collection}/${encodeURIComponent(id)}`, {
     headers: { Authorization: 'Bearer owner' },
   })
   if (res.status === 404) return null
-  if (!res.ok) throw new Error(`serverSettings(${uid}): HTTP ${res.status} ${await res.text()}`)
+  if (!res.ok) throw new Error(`${collection}/${id}: HTTP ${res.status} ${await res.text()}`)
   const body = (await res.json()) as { fields?: Record<string, RestValue> }
   return decodeFields(body.fields)
+}
+
+/** Writes fields of a project as somebody else would, in one commit, past the rules (as `seedMembers` does). */
+export async function patchProject(id: string, values: Record<string, unknown>) {
+  const params = new URLSearchParams([...Object.keys(values), 'updatedAt'].map((f) => ['updateMask.fieldPaths', f]))
+  const res = await fetch(`${DOCUMENTS}/${PROJECTS_COL}/${encodeURIComponent(id)}?${params}`, {
+    method: 'PATCH',
+    headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields: encodeFields({ ...values, updatedAt: new Date().toISOString() }) }),
+  })
+  if (!res.ok) throw new Error(`patchProject(${id}): HTTP ${res.status} ${await res.text()}`)
+}
+
+function encodeFields(fields: object): Record<string, RestValue> {
+  return Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, encodeValue(value)]))
+}
+
+function encodeValue(value: unknown): RestValue {
+  if (typeof value === 'string') return { stringValue: value }
+  if (typeof value === 'number') return { integerValue: String(value) }
+  if (typeof value === 'boolean') return { booleanValue: value }
+  if (Array.isArray(value)) return { arrayValue: { values: value.map(encodeValue) } }
+  if (value && typeof value === 'object') return { mapValue: { fields: encodeFields(value) } }
+  throw new Error(`patchProject: no encoding for ${JSON.stringify(value)}`)
 }
 
 /**

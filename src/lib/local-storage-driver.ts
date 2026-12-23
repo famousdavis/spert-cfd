@@ -208,8 +208,8 @@ export function createLocalStorageDriver(): StorageDriver {
 
     // ── Lifecycle ─────────────────────────────────────────
 
-    flush(): void {
-      // No-op — local saves are synchronous, no pending writes
+    flush(): Promise<void> {
+      return Promise.resolve(); // local saves are synchronous: nothing ever waits
     },
 
     cancelPendingSaves(): void {

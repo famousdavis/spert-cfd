@@ -158,16 +158,19 @@ it('O20: an edit inside the 200 ms save debounce reaches the copy when the open 
   const open = newProject(uniqueId('a'), 'Open')
   await d.createProject(open)
   const edited = { ...open, snapshots: [{ date: '2026-07-01', counts: { backlog: 9, dev: 0, done: 0 } }] }
-  void d.saveProject(edited) // debounced: not on the server yet
+  void d.saveProject(edited, open) // debounced: not on the server yet
   const source = (await cloneSource(edited, open.id, d))!
   const clone = cloneOf(source, 'Open (copy)', uid)
   await d.createProject(clone, { after: open.id, shownIds: [open.id] })
   const data = (await getDoc(doc(client(uid), PROJECTS_COL, clone.id))).data()!
   expect(data.snapshots).toEqual(edited.snapshots)
-  // Control: the stored copy, read inside the same window, lacks the edit.
-  const again = { ...open, snapshots: [{ date: '2026-07-02', counts: { backlog: 1, dev: 0, done: 0 } }] }
-  void d.saveProject(again)
-  expect((await cloneSource(null, open.id, d))!.snapshots).not.toEqual(again.snapshots)
+  // The driver's own read has an edit inside the same window too (v0.27.0) ...
+  const again = { ...edited, name: 'Open, renamed' }
+  void d.saveProject(again, edited)
+  expect((await cloneSource(null, open.id, d))!.name).toBe('Open, renamed')
+  // ... control: which is not on the server yet.
+  expect((await getDoc(doc(client(uid), PROJECTS_COL, open.id))).data()!.name).toBe('Open')
+  d.cancelPendingSaves() // or the rename is sent into the closed client
 })
 
 it('a refused create rejects, and neither the copy nor an order is written', async () => {

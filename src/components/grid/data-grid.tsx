@@ -43,7 +43,7 @@ export function DataGrid() {
 
   const handleAddRow = useCallback(
     (newSnap: Snapshot) => {
-      updateSnapshots(mergeSnapshots(snapshots, [newSnap]));
+      updateSnapshots(mergeSnapshots(snapshots, [newSnap]), { filled: true }); // its counts are copied, not typed
     },
     [snapshots, updateSnapshots],
   );

@@ -66,8 +66,9 @@ export function loadProject(id: string): Project | null {
     // Run migrations if needed
     if (needsProjectMigration(parsed)) {
       const migrated = migrateProject(parsed);
-      localStorage.setItem(projectKey(id), JSON.stringify(migrated));
+      // Checked before it is written (v0.27.0): a text this app cannot read stays as it is.
       if (!validateProjectData(migrated)) return null;
+      localStorage.setItem(projectKey(id), JSON.stringify(migrated));
       sanitizeCloudFields(migrated as unknown as Record<string, unknown>);
       return migrated;
     }
@@ -87,8 +88,8 @@ export function readProjectText(id: string): string | null {
 
 /**
  * The project in a stored text, read as `loadProject` reads it but writing
- * nothing (v0.26.1): `loadProject` rewrites an older version's text, even one
- * it then cannot read. Null when it cannot be read.
+ * nothing (v0.26.1): `loadProject` rewrites an older version's text. Null when
+ * it cannot be read.
  */
 export function parseProjectText(text: string): Project | null {
   try {

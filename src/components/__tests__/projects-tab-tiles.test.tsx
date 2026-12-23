@@ -286,7 +286,7 @@ describe('Edit (one dialog, R1a §2.4)', () => {
     expect(input.value).toBe('Beta');
     fireEvent.change(input, { target: { value: 'Bravo' } });
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Update' })); });
-    expect(h.list.renameProject).toHaveBeenCalledWith('b', 'Bravo');
+    expect(h.list.renameProject).toHaveBeenCalledWith('b', 'Bravo', 'Beta'); // the name the person saw (v0.27.0)
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(button('Edit Beta'));
   });

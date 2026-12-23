@@ -130,8 +130,7 @@ describe('LocalStorageDriver', () => {
       await driver.createProject(sample);
 
       const loaded = (await driver.loadProject(sample.id))!;
-      loaded.name = 'Renamed';
-      await driver.saveProject(loaded);
+      await driver.saveProject({ ...loaded, name: 'Renamed' }, loaded);
 
       const reloaded = await driver.loadProject(sample.id);
       expect(reloaded!.name).toBe('Renamed');
@@ -142,7 +141,7 @@ describe('LocalStorageDriver', () => {
       await driver.createProject(sample);
 
       const indexBefore = JSON.parse(localStorage.getItem(INDEX_KEY)!);
-      await driver.saveProject({ ...sample, name: 'Updated' });
+      await driver.saveProject({ ...sample, name: 'Updated' }, sample);
       const indexAfter = JSON.parse(localStorage.getItem(INDEX_KEY)!);
 
       expect(indexAfter.projectIds).toEqual(indexBefore.projectIds);

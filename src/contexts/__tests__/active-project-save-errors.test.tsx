@@ -58,7 +58,7 @@ vi.mock('@/contexts/project-list-context', () => ({
   useProjectList: vi.fn(() => ({ activeProjectId: 'proj-1', projectUpdateKey: 0, projects: [] })),
 }));
 vi.mock('@/contexts/storage-context', () => ({
-  useStorage: vi.fn(() => ({ driver: mockDriver, mode: 'local' })),
+  useStorage: vi.fn(() => ({ driver: mockDriver })),
 }));
 vi.mock('@/lib/app-data-reset-registry', () => ({
   registerDataReset: vi.fn(() => () => {}),

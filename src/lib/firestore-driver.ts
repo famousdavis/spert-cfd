@@ -6,7 +6,6 @@ import { nanoid } from 'nanoid';
 import {
   doc,
   getDoc,
-  getDocFromCache,
   getDocFromServer,
   setDoc,
   deleteDoc,
@@ -17,8 +16,10 @@ import {
   query,
   where,
   getDocs,
+  getDocsFromServer,
   onSnapshot,
   runTransaction,
+  type Transaction,
   type Firestore,
   type DocumentSnapshot,
   type QuerySnapshot,
@@ -32,15 +33,19 @@ import type {
   ProjectPlacement,
   ProjectMove,
   MoveOutcome,
+  SaveLost,
+  EndedSession,
+  UnsentWork,
 } from './storage-driver';
 import {
   PROJECTS_COL,
   SETTINGS_COL,
-  stripUndefined,
+  newProjectData,
   appendChangeLogEntry,
 } from './firestore-helpers';
 import { validateProjectData } from './storage';
-import { LS_ACTIVE_PROJECT, DEBOUNCE_CLOUD_MS, SCHEMA_VERSION } from './constants';
+import { runCloudTransaction } from './cloud-transaction';
+import { DEBOUNCE_CLOUD_MS } from './constants';
 import { DATA_VERSION } from './migrations';
 import { callRevokeInvite, callResendInvite } from './callables';
 import { normalizeUpdatedAt } from './updated-at';
@@ -61,6 +66,24 @@ import {
 import { cloudProjectData, cloudText, type CloudSetAsideReport } from './cloud-load-guards';
 import { noteCloudSetAside } from './cloud-load-notices';
 import { LeaveRefusedError } from './leave-project';
+import {
+  applyChanges,
+  committed,
+  dropChangedBack,
+  givenUp,
+  handedOver,
+  noteChanges,
+  noteFile,
+  noteName,
+  notLanded,
+  same,
+  stillLost,
+  type Applied,
+  type Carried,
+  type Changes,
+  type Raw,
+} from './changes';
+import { contentFingerprint, dropHold, holdKey, writeHold } from './account/holds';
 
 // ── Invitation helpers ──────────────────────────────────
 
@@ -146,7 +169,7 @@ function readUpdatedAt(value: unknown): string | undefined {
 }
 
 /**
- * Extract a Project from a Firestore document snapshot.
+ * A Project from a Firestore document's data.
  * Strips cloud-only fields so consumers see the same shape as local mode.
  *
  * v0.16.4: another editor of a shared project can write this document, so
@@ -154,12 +177,10 @@ function readUpdatedAt(value: unknown): string | undefined {
  * `cloud-load-guards.ts`, and each metadata field keeps only its own type.
  * A value set aside is passed to `report`; the rest of the project loads.
  */
-function mapDocToProject(snap: DocumentSnapshot, report: CloudSetAsideReport = noteCloudSetAside): Project | null {
-  if (!snap.exists()) return null;
-  const data = snap.data()!;
+function mapDataToProject(id: string, data: Record<string, unknown>, report: CloudSetAsideReport = noteCloudSetAside): Project {
   return {
-    id: snap.id,
-    ...cloudProjectData(snap.id, data, report),
+    id,
+    ...cloudProjectData(id, data, report),
     createdAt: typeof data.createdAt === 'string' ? data.createdAt : '',
     updatedAt: readUpdatedAt(data.updatedAt),
     _version: typeof data._version === 'string' ? data._version : DATA_VERSION,
@@ -168,8 +189,8 @@ function mapDocToProject(snap: DocumentSnapshot, report: CloudSetAsideReport = n
     ...(Array.isArray(data._changeLog) && { _changeLog: data._changeLog }),
     // Preserve cloud metadata for internal use
     ...(typeof data.owner === 'string' && { owner: data.owner }),
-    ...(typeof data.members === 'object' && data.members !== null && !Array.isArray(data.members) && { members: data.members }),
-    ...(data.schemaVersion !== undefined && { schemaVersion: data.schemaVersion }),
+    ...(typeof data.members === 'object' && data.members !== null && !Array.isArray(data.members) && { members: data.members as Project['members'] }),
+    ...(data.schemaVersion !== undefined && { schemaVersion: data.schemaVersion as string }),
   };
 }
 
@@ -202,19 +223,83 @@ function toListItem(id: string, data: Record<string, unknown>, uid: string): Pro
   };
 }
 
-/**
- * Build the data-only fields for a saveProject write.
- * NEVER includes owner, members, or schemaVersion (§21.9).
- */
-function buildSavePayload(project: Project): Record<string, unknown> {
-  return stripUndefined({
-    name: project.name,
-    updatedAt: new Date().toISOString(),
-    workflow: project.workflow,
-    snapshots: project.snapshots,
-    settings: project.settings,
-    _version: DATA_VERSION,
-  });
+// ── The merged save: failures and state ─────────────────
+
+/** Another save got there first: this attempt is certainly not on the account. */
+const CONTENTION = new Set(['aborted', 'failed-precondition']);
+/** Refused for good: given up at once. The list is of what may be GIVEN UP; every other failure is tried again. */
+const REFUSED = new Set([
+  'permission-denied', 'not-found', 'invalid-argument', 'out-of-range', 'unimplemented', 'data-loss',
+]);
+/** The account was not reached, or its answer was lost: tried again without a cap, as is every `auth/…` code. */
+const UNREACHED = new Set(['unavailable', 'cancelled', 'unauthenticated']);
+/** Any other code is given up after this many in a row. */
+const CAP_OTHER = 5;
+
+type FailureKind = 'contention' | 'unreached' | 'other';
+
+function failureKind(code: string): FailureKind {
+  if (CONTENTION.has(code)) return 'contention';
+  // Offline, a sign-in token that cannot be renewed fails with an `auth/…` code.
+  return UNREACHED.has(code) || code.startsWith('auth/') ? 'unreached' : 'other';
+}
+
+/** The wait before the attempt after `tries` failures of one kind in a row. */
+function retryDelay(kind: FailureKind, tries: number): number {
+  return kind === 'contention' ? Math.min(2_000, 50 * tries) : Math.min(30_000, 2_000 * 2 ** (tries - 1));
+}
+
+const codeOf = (err: unknown): string => (err as { code?: string }).code ?? 'unknown';
+
+/** The caller of a save, answered when what it gave is on the account, was judged, or is given up. */
+interface Waiter {
+  resolve: () => void;
+  reject: (err: unknown) => void;
+}
+
+/** One transaction. */
+interface Attempt {
+  /** The changes it carries: until it hands them over, those at its start. */
+  carried: Carried;
+  /** Set once it has handed its writes over: its commit may land. */
+  done?: Applied;
+  waiters: Waiter[];
+}
+
+/** What the driver keeps of one project. ⚠️ Each field has a falsifier that fails without it: a new field needs one. */
+interface SaveQueue {
+  /** What the person changed and the account does not have. */
+  changes: Changes;
+  /** The account's document as last heard of or read. For the screen and the holds only: no write reads it. */
+  doc?: Raw;
+  /** `updatedAt` of `doc`, when this page read or wrote it itself and the listener has not brought it yet. */
+  ahead?: unknown;
+  /** A delivery that was not `ahead`: older or newer, so the account is to be read. The newest one. */
+  odd?: Raw;
+  /** What the page shows: `doc` with the changes on it. */
+  shown?: Project;
+  attempt: Attempt | null;
+  /** Callers of saves no attempt has carried. */
+  waiters: Waiter[];
+  /** The pause after an edit, or the wait before a retry. */
+  timer?: ReturnType<typeof setTimeout>;
+  /** Failures in a row of one `kind`, since the last commit. */
+  tries: number;
+  kind?: FailureKind;
+  /** An attempt went unanswered since the last commit: a collaborator's value then stays, and the change is named. */
+  late: boolean;
+  /** A Leave or a Delete is out: nothing is sent. */
+  leaving: boolean;
+  /** The hold this driver wrote for it. */
+  hold?: { key: string; at: string };
+}
+
+const ignoreSetAside: CloudSetAsideReport = () => {};
+
+/** A project as a hold keeps it: without the fields that tie it to its account and members. */
+function stripCloudFields(project: Project): Project {
+  const { owner: _owner, members: _members, schemaVersion: _schemaVersion, _originRef, _storageRef, ...rest } = project;
+  return rest;
 }
 
 // ── Factory ─────────────────────────────────────────────
@@ -224,19 +309,6 @@ function buildSavePayload(project: Project): Record<string, unknown> {
  * All project operations are scoped to projects where the user is a member.
  */
 export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver {
-  // Debounce map: projectId → { timeout, project, resolve, reject }
-  // resolve/reject reference the outer saveProject Promise so it can be
-  // terminated from setTimeout, cancelPendingSaves, or supersession.
-  const pendingWrites = new Map<
-    string,
-    {
-      timeout: ReturnType<typeof setTimeout>;
-      project: Project;
-      resolve: () => void;
-      reject: (err: unknown) => void;
-    }
-  >();
-
   // Creates whose project setDoc has not settled: projectId → that setDoc.
   //
   // Until a create lands, the server holds no document, and the rule
@@ -246,44 +318,336 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
   // failed, and the denied listener was taken for a revoked share
   // (QC26 Q01: 10/10 on the emulator against the deployed rules).
   //
-  // While a create is in flight, loadProject reads the local cache, which
-  // holds the pending write and any save queued behind it (measured 10/10
-  // online and offline), and onProjectChange waits for the create to land.
+  // While a create is in flight, loadProject gives the project as this page
+  // has it, with every edit made since, and onProjectChange and the saves wait
+  // for the create to land.
   const inFlightCreates = new Map<string, Promise<void>>();
 
-  /**
-   * Put a save of `project` in its 200 ms timer, settling `resolve`/`reject`
-   * when it is written. saveProject's queue, and since v0.25.7 also how a
-   * save held out by a refused Leave is put back unchanged.
-   */
-  function queueSave(project: Project, resolve: () => void, reject: (err: unknown) => void): void {
-    const timeout = setTimeout(async () => {
-      pendingWrites.delete(project.id);
-      const payload = buildSavePayload(project);
-      try {
-        // C1: mergeFields wholesale-replaces each listed top-level key
-        // instead of deep-merging. Prevents ghost fields when settings
-        // sub-fields change (e.g., metricsPeriod kind transitions).
-        // owner, members, schemaVersion, _originRef, _changeLog are
-        // intentionally absent — buildSavePayload never writes them.
-        await setDoc(doc(db, PROJECTS_COL, project.id), payload, {
-          mergeFields: ['name', 'updatedAt', 'workflow', 'snapshots', 'settings', '_version'],
-        });
-        resolve();
-      } catch (err) {
-        reject(err);
-      }
-    }, DEBOUNCE_CLOUD_MS);
-    pendingWrites.set(project.id, { timeout, project, resolve, reject });
+  // ── The merged save (v0.27.0) ─────────────────────────
+  //
+  // Per project, the queue holds what the person CHANGED (`lib/changes.ts`),
+  // never a project object. An attempt is one transaction: read the account's
+  // document, apply the changes to it, write the fields they touch. The page
+  // shows `shown`: the last document this driver heard of or read, with the
+  // unsent changes on it. Until v0.27.0 a save wrote the page's whole copy, so a
+  // collaborator's day was lost under it, and a delivery replaced unsent work.
+  const queues = new Map<string, SaveQueue>();
+  const listeners = new Map<string, Set<(p: Project | null) => void>>();
+  const lostListeners = new Set<(e: SaveLost) => void>();
+  /** One writer of holds: one session of one page. */
+  const driverId = nanoid(8);
+  /** An ending stopped this driver: nothing is sent, and no answer counts. */
+  let stopped = false;
+
+  function queueOf(id: string): SaveQueue {
+    let x = queues.get(id);
+    if (!x) {
+      x = { changes: new Map(), attempt: null, waiters: [], tries: 0, late: false, leaving: false };
+      queues.set(id, x);
+    }
+    return x;
   }
 
-  /** Take the project's waiting save out of its timer, unsent; undefined when none waits. */
-  function holdSave(projectId: string) {
-    const held = pendingWrites.get(projectId);
-    if (!held) return undefined;
-    clearTimeout(held.timeout);
-    pendingWrites.delete(projectId);
-    return held;
+  /** Whether any of the project's work is not on the account yet. */
+  const unsent = (id: string): boolean => !!queues.get(id)?.changes.size || inFlightCreates.has(id);
+
+  /** Whether there is something to ask of the account: work to write, or a delivery to judge. */
+  const asks = (x: SaveQueue): boolean => x.changes.size > 0 || x.odd !== undefined;
+
+  /** The account's document as last heard of, as the app reads it. */
+  const accountOf = (id: string, x: SaveQueue): Project | undefined =>
+    x.doc && mapDataToProject(id, x.doc, ignoreSetAside);
+
+  // Unsent work that is not a project's: colour, archive, order, a Delete, a
+  // Leave. It cannot be held, so an ending that does not wait for it loses it.
+  let othersOut = 0;
+  const flushed = new Set<() => void>();
+  const othersUnsent = (): boolean => othersOut > 0 || pendingPrefs.size > 0 || prefsInFlight.size > 0;
+  const anythingUnsent = (): boolean => othersUnsent() || [...queues.keys()].some(unsent);
+
+  /** Something was answered: a `flush` that waits for the last of it ends here. */
+  function answered(): void {
+    if (!stopped && anythingUnsent()) return;
+    for (const done of flushed) done();
+    flushed.clear();
+  }
+
+  /** Count an order write, a Delete or a Leave as unsent until it settles. Returns `out` itself. */
+  function countOut<T>(out: Promise<T>): Promise<T> {
+    othersOut++;
+    const back = () => {
+      othersOut--;
+      answered();
+    };
+    out.then(back, back);
+    return out;
+  }
+
+  /** Work out the screen again. `latest`: the object the person just gave, which has any day or state they added. */
+  function show(id: string, x: SaveQueue, latest?: Project): void {
+    if (!x.doc) return;
+    x.shown = mapDataToProject(id, applyChanges(id, x.doc, x.changes, { shown: [x.shown, latest] }).raw, ignoreSetAside);
+  }
+
+  function emit(id: string, x: SaveQueue): void {
+    if (!x.shown) return;
+    for (const callback of listeners.get(id) ?? []) callback(x.shown);
+  }
+
+  function showAgain(id: string, x: SaveQueue, latest?: Project): void {
+    show(id, x, latest);
+    emit(id, x);
+  }
+
+  /**
+   * The listener (or the list) has brought a version of the document. While the
+   * listener is behind what this page read or wrote itself, any other version may
+   * be older or newer: it is not shown, and the account is asked, so the screen
+   * never steps back.
+   */
+  function hear(id: string, raw: Raw): SaveQueue {
+    const x = queueOf(id);
+    if (x.ahead !== undefined && raw.updatedAt !== x.ahead) {
+      x.odd = raw;
+      if (!x.timer) send(id);
+      return x;
+    }
+    x.ahead = undefined;
+    x.odd = undefined;
+    x.doc = raw;
+    show(id, x);
+    return x;
+  }
+
+  /** This page read or wrote a version itself: nothing it was brought before is newer. */
+  function took(x: SaveQueue, raw: Raw): void {
+    const brought = x.ahead === undefined ? x.doc?.updatedAt : x.odd?.updatedAt;
+    x.doc = raw;
+    x.ahead = raw.updatedAt === brought ? undefined : raw.updatedAt;
+    x.odd = undefined;
+  }
+
+  function stopTimer(x: SaveQueue): void {
+    clearTimeout(x.timer);
+    x.timer = undefined;
+  }
+
+  function resolveAll(waiters: Waiter[]): void {
+    for (const w of waiters.splice(0)) w.resolve();
+  }
+
+  /** When nothing is unsent, the callers are answered, and a hold of this page's that says otherwise goes. */
+  function rest(x: SaveQueue): void {
+    if (x.changes.size || x.attempt) return;
+    if (x.odd === undefined) {
+      x.late = false;
+      stopTimer(x);
+      x.tries = 0;
+    }
+    resolveAll(x.waiters);
+    dropOwnHold(x);
+    answered();
+  }
+
+  /** Drop everything unsent (a Delete or a Leave made, an ending). */
+  function dropAll(id: string): void {
+    const x = queues.get(id);
+    if (!x) return;
+    x.changes.clear();
+    stopTimer(x);
+    resolveAll(x.waiters);
+  }
+
+  /** The person gave something: show it, and send it after `wait` (a retry already waiting keeps its time). */
+  function given(id: string, x: SaveQueue, w: Waiter, wait: number, latest?: Project): void {
+    x.waiters.push(w);
+    showAgain(id, x, latest);
+    if (!x.changes.size) {
+      rest(x);
+      return;
+    }
+    if (x.attempt || (x.timer && x.tries)) return;
+    clearTimeout(x.timer);
+    x.timer = setTimeout(() => send(id), wait);
+  }
+
+  function tellLost(id: string, what: string[], code: string): void {
+    for (const listener of lostListeners) listener({ id, what, code });
+  }
+
+  /** Start an attempt, unless one is out or there is nothing to ask. */
+  function send(id: string): void {
+    const x = queueOf(id);
+    stopTimer(x);
+    if (stopped || x.attempt || x.leaving || !asks(x)) return;
+    const creating = inFlightCreates.get(id);
+    if (creating) {
+      // Until it lands there is nothing to read.
+      creating.then(() => send(id), () => send(id));
+      return;
+    }
+    const a: Attempt = { carried: new Map(x.changes), waiters: x.waiters.splice(0) };
+    x.attempt = a;
+    // ⚠️ ONE attempt a transaction: the retries are this queue's. With the SDK's
+    // own, an attempt that fails on a sign-in token that cannot be renewed
+    // (offline for an hour) fails an assertion inside the SDK and is never
+    // answered, and nothing of the project is sent again.
+    runTransaction(db, (tx) => attempt(tx, id, x, a), { maxAttempts: 1 }).then(
+      (written) => {
+        if (!stopped) landed(id, x, a, written);
+      },
+      (err: unknown) => {
+        if (!stopped) failed(id, x, a, codeOf(err));
+      },
+    );
+  }
+
+  /** Inside the transaction: the changes given by now, on the account's document as it is. Returns it as it will be. */
+  async function attempt(tx: Transaction, id: string, x: SaveQueue, a: Attempt): Promise<Raw> {
+    const ref = doc(db, PROJECTS_COL, id);
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw Object.assign(new Error('absent'), { code: 'not-found' });
+    const account = snap.data();
+    const done = applyChanges(id, account, x.changes, { late: x.late, shown: [x.shown] });
+    a.carried = new Map(x.changes);
+    a.waiters.push(...x.waiters.splice(0));
+    if (!x.changes.size) return account; // a read only, or all of it changed back meanwhile
+    const written: Raw = { updatedAt: new Date().toISOString(), _version: DATA_VERSION };
+    for (const f of done.fields) written[f] = done.raw[f];
+    tx.set(ref, written, { mergeFields: Object.keys(written) });
+    a.done = done;
+    const now = { ...account, ...written };
+    handedOver(a.carried, done, mapDataToProject(id, now, ignoreSetAside));
+    return now;
+  }
+
+  function landed(id: string, x: SaveQueue, a: Attempt, written: Raw): void {
+    x.attempt = null;
+    // A name is told only if it is still true now.
+    const lost = a.done?.lost.length ? stillLost(id, written, x.changes, a.done.lost) : [];
+    if (a.done) committed(x.changes, a.carried, lost, mapDataToProject(id, written, ignoreSetAside));
+    x.late = false;
+    x.tries = 0;
+    took(x, written);
+    showAgain(id, x);
+    resolveAll(a.waiters);
+    if (lost.length) tellLost(id, lost.map((l) => l.label), 'both-changed');
+    if (x.changes.size) send(id);
+    else rest(x);
+  }
+
+  function failed(id: string, x: SaveQueue, a: Attempt, code: string): void {
+    x.attempt = null;
+    const kind = failureKind(code);
+    x.tries = x.kind === kind ? x.tries + 1 : 1;
+    x.kind = kind;
+    const refused = REFUSED.has(code);
+    if (a.done && (kind === 'contention' || refused)) notLanded(a.carried, a.done);
+    // While a Leave or a Delete is out, its answer decides: made, the changes go with it; refused, they are sent.
+    if (!x.leaving && (refused || (kind === 'other' && x.tries >= CAP_OTHER))) giveUp(id, x, a, code);
+    else tryAgain(id, x, a, kind);
+  }
+
+  /** The attempt failed and its work stays: show it, and send it again after a wait. */
+  function tryAgain(id: string, x: SaveQueue, a: Attempt, kind: FailureKind): void {
+    // Contention does not itself make the next attempt late; one already late stays late until a commit.
+    if (kind === 'contention') dropChangedBack(x.changes);
+    else x.late = true; // an attempt that only read the account too: it was not reached
+    x.waiters.unshift(...a.waiters);
+    showAgain(id, x);
+    if (!x.changes.size) rest(x);
+    if (x.leaving || !asks(x)) return;
+    x.timer = setTimeout(() => send(id), retryDelay(kind, x.tries));
+  }
+
+  /** The save cannot land: what it carried goes, by name. What was given since stays, and is sent. */
+  function giveUp(id: string, x: SaveQueue, a: Attempt, code: string): void {
+    // It carried nothing: the read that was to judge a delivery is refused (to
+    // someone who may not write, perhaps). The delivery is shown.
+    if (!a.carried.size && x.odd) {
+      x.doc = x.odd;
+      x.ahead = undefined;
+      x.odd = undefined;
+    }
+    // Not lost if all of it was given again since: that is still to be sent.
+    const lost = [...a.carried].some(([k, c]) => x.changes.get(k) === c);
+    givenUp(id, x.changes, a.carried, x.doc);
+    x.tries = 0;
+    showAgain(id, x);
+    for (const w of a.waiters) w.reject(Object.assign(new Error(`save lost: ${code}`), { code }));
+    if (lost) {
+      x.hold = undefined; // a hold already written stays on offer
+      tellLost(id, ['the save'], code);
+    }
+    if (!x.changes.size) rest(x);
+    send(id);
+  }
+
+  /** A Leave or a Delete: nothing is sent while it is out. Made, what was unsent goes with it; refused, it is sent. */
+  async function holdingBack<T>(id: string, act: () => Promise<T>): Promise<T> {
+    const x = queueOf(id);
+    x.leaving = true;
+    let result: T;
+    try {
+      result = await act();
+    } catch (err) {
+      x.leaving = false;
+      send(id);
+      throw err;
+    }
+    dropAll(id);
+    x.leaving = false;
+    return result;
+  }
+
+  /** Send now what waits: a flush, or the browser back online. */
+  function sendWaiting(): void {
+    for (const [id, x] of queues) if (x.timer) send(id);
+  }
+  if (typeof window !== 'undefined') window.addEventListener('online', sendWaiting);
+
+  // ── Holds: at a close and at an ending, unsent work is kept in this browser, whole, and offered later as a copy ──
+
+  /** Every change is one an attempt handed over, so the account may have all of it. */
+  function mayHaveLanded(id: string, x: SaveQueue): boolean {
+    if (inFlightCreates.has(id)) return x.changes.size === 0;
+    return [...x.changes.values()].every((c) => c.sent.some((v) => same(v, c.v)));
+  }
+
+  function holdOne(id: string, x: SaveQueue): boolean {
+    if (!x.shown) return false;
+    const project = stripCloudFields(x.shown);
+    const { owner } = x.shown;
+    const key = holdKey(uid, driverId, id);
+    const at = writeHold(key, {
+      sourceId: id,
+      name: project.name,
+      shared: !!owner && owner !== uid,
+      at: new Date().toISOString(),
+      fp: contentFingerprint(project),
+      project,
+      mayHaveLanded: mayHaveLanded(id, x),
+    });
+    if (at === null) return false;
+    x.hold = { key, at };
+    return true;
+  }
+
+  function holdUnsent(): EndedSession {
+    const held: string[] = [];
+    const notHeld: string[] = [];
+    for (const [id, x] of queues) {
+      if (!unsent(id)) dropOwnHold(x); // written at a close before; its change taken back since, with an attempt still out
+      else if (holdOne(id, x)) held.push(id);
+      else notHeld.push(id);
+    }
+    return { held, notHeld };
+  }
+
+  function dropOwnHold(x: SaveQueue): void {
+    if (!x.hold) return;
+    dropHold(x.hold.key, x.hold.at);
+    x.hold = undefined;
   }
 
   /** Build the membership query for this user's projects. */
@@ -399,6 +763,7 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
       }
       setPrefsRead({ status: 'ready', prefs: next });
     }
+    answered();
     if (refusedListeners.size === 0) refusalUnheard = true;
     for (const listener of refusedListeners) listener();
   }
@@ -424,6 +789,7 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
     writeProjectPrefs(db, uid, changes, prefsRead.prefs).then(
       () => {
         prefsInFlight.delete(changes);
+        answered();
       },
       (err) => {
         prefsInFlight.delete(changes);
@@ -506,7 +872,7 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
   function writeWholeOrder(order: string[]): Promise<void> {
     orderWrites++;
     lastOrder = order;
-    return setDoc(doc(db, SETTINGS_COL, uid), { projectOrder: order }, { merge: true });
+    return countOut(setDoc(doc(db, SETTINGS_COL, uid), { projectOrder: order }, { merge: true }));
   }
 
   function logOrderWriteFailure(what: string, err: unknown): void {
@@ -550,17 +916,15 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
    */
   async function isGone(ref: ReturnType<typeof doc>): Promise<boolean> {
     try {
-      return !(await getDocFromServer(ref)).exists();
+      // Not `getDocFromServer`: with a listener open on the document, that answers with the listener's view.
+      return !(await runCloudTransaction(db, (tx) => tx.get(ref))).exists();
     } catch (err) {
-      return (err as { code?: string }).code === 'permission-denied';
+      return codeOf(err) === 'permission-denied';
     }
   }
 
   /** Listen to one project doc; a permission-denied error reads as revoked access. */
-  function listenToProject(
-    id: string,
-    callback: (project: Project | null) => void,
-  ): () => void {
+  function listenToProject(id: string): () => void {
     // Capture unsubscribe synchronously (onSnapshot returns it before any
     // async error callback can fire).
     let unsubscribe: (() => void) | null = null;
@@ -569,12 +933,19 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
       (snap) => {
         // Echo prevention: skip snapshots from our own pending writes
         if (snap.metadata.hasPendingWrites) return;
-        callback(mapDocToProject(snap));
+        if (!snap.exists()) return;
+        cloudProjectData(id, snap.data(), noteCloudSetAside);
+        // The account's version goes UNDER the person's unsent changes, never over them.
+        emit(id, hear(id, snap.data()));
       },
       (err) => {
         const code = (err as { code?: string }).code;
         console.error('onProjectChange listener error:', code ?? err);
         if (code === 'permission-denied') {
+          // No access: nothing it brought is shown any more, nor the project again when
+          // an unsent change is refused after this, until the page asks for it anew.
+          queueOf(id).odd = undefined;
+          listeners.delete(id);
           // Access to this project was revoked. Unsubscribe the failing
           // listener and notify the UI to remove it from view.
           // onProjectListChange self-recovers (revoked doc falls out of
@@ -590,7 +961,7 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
         }
       },
     );
-    return () => { unsubscribe?.(); };
+    return () => unsubscribe?.();
   }
 
   /** Sort projects by saved order, with unordered projects at the end. */
@@ -606,42 +977,223 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
     });
   }
 
+  /**
+   * A list entry, under this page's own unsent rename. The list reads whole
+   * documents: one goes into the save queue (for the screen, and for a hold)
+   * only when no listener is open on it, whose own view may be newer.
+   */
+  function listItem(id: string, data: Raw): ProjectListItem {
+    const x = listeners.get(id)?.size ? queueOf(id) : hear(id, data);
+    return toListItem(id, x.changes.size && x.shown ? { ...data, name: x.shown.name } : data, uid);
+  }
+
+  /** The last list the server answered. */
+  let lastList: QuerySnapshot | null = null;
+
+  /** The entries of a list read or delivery, in the person's order. */
+  async function listOf(snap: QuerySnapshot): Promise<ProjectListItem[]> {
+    const projects: ProjectListItem[] = [];
+    lastList = snap;
+    // The owner comes with the document, so list consumers (and the
+    // spert:models-changed listeners) need no read per project to know whether
+    // it is theirs (Lessons 38, 49).
+    snap.forEach((d) => projects.push(listItem(d.id, d.data())));
+    return sortByOrder(projects, await loadProjectOrder());
+  }
+
+  /**
+   * Append to project order.
+   *
+   * arrayUnion, not read-then-write: the server applies it to whatever
+   * the document holds when the write lands, so two concurrent creates
+   * both land instead of one overwriting the other. The old code read
+   * the array, appended locally and wrote the whole thing back, and a
+   * second create reading the same array dropped one id.
+   *
+   * arrayUnion appends only values not already present, so it SUBSUMES
+   * the `!order.includes()` guard the read used to feed. Do not keep
+   * both.
+   *
+   * setDoc + merge, NOT updateDoc: updateDoc fails on a missing
+   * document, and the settings doc legitimately does not exist for a new
+   * user. Measured on the emulator: setDoc + merge + arrayUnion on a
+   * non-existent doc yields { projectOrder: ["p1"] }.
+   *
+   * Caught, not thrown: the project already exists once its own write has
+   * landed, so createProject settles on that write alone. A refused
+   * append (e.g. a settings field the rules do not yet allow) left the UI
+   * calling a saved project unsaved and removing its card; a retry then
+   * made a duplicate. Without its entry the project sorts last. Awaited
+   * still, so callers that await createProject keep the write order.
+   *
+   * After a positioned create's order write (v0.19.0), this append finds
+   * the id already there and changes nothing; it is the fallback when the
+   * placement was skipped.
+   */
+  async function appendToOrder(id: string): Promise<void> {
+    try {
+      await setDoc(
+        doc(db, SETTINGS_COL, uid),
+        { projectOrder: arrayUnion(id) },
+        { merge: true },
+      );
+    } catch (err) {
+      console.error(
+        'createProject: projectOrder append failed:',
+        (err as { code?: string }).code ?? 'unknown',
+      );
+    }
+  }
+
+  async function deleteNow(id: string): Promise<void> {
+    const ref = doc(db, PROJECTS_COL, id);
+    await holdingBack(id, () => deleteDoc(ref).catch(async (err) => {
+      // v0.21.0 (PR #115, CI run 45112517962): a delete whose first commit
+      // landed but whose acknowledgement was lost is sent again by the SDK,
+      // and the rules then see no document (`isCfdOwner(null)`) and refuse
+      // it, though the project is gone (measured on the emulator: refused,
+      // and the document no longer there, 1 run in 30; ci-fix/probe5). The
+      // list then showed the project again until the server's removal came,
+      // and its colour and archive were kept. A refusal is checked against
+      // the server: a document still there (or a read that cannot answer)
+      // keeps the refusal; one gone means the delete was made.
+      if (codeOf(err) !== 'permission-denied' || !(await isGone(ref))) throw err;
+    }));
+
+    // Remove from project order. The mirror of createProject's arrayUnion,
+    // and measured to match the old `filter(pid => pid !== id)` exactly,
+    // including at the doc-absent edge: arrayRemove on a missing document
+    // yields [], which is what filtering an empty read gave.
+    await setDoc(
+      doc(db, SETTINGS_COL, uid),
+      { projectOrder: arrayRemove(id) },
+      { merge: true },
+    );
+  }
+
+  async function moveNow(move: ProjectMove): Promise<MoveOutcome> {
+    // v0.20.2 (DASH26 R2o, O53a). A WHOLE-ARRAY write, built from the order
+    // read now, never from a list the tab holds: until v0.20.2 the tab's
+    // list was written as given, so a tab left open undid another device's
+    // reorder, and a project this tab had not listed yet lost its place
+    // (both measured at 3463be9, DASH26 R2 pre-flight). Every stored id
+    // this tab does not show keeps its slot; the move is made among the
+    // shown ones. A failed read (offline) falls back to the last order this
+    // driver read or wrote, so an offline drop is still queued and sent on
+    // reconnect; a driver that never read one writes nothing.
+    //
+    // Still a race with a plain create's arrayUnion (no turn): an append
+    // landing between this read and this write leaves the new id out of
+    // the order, so it sorts last until the next move or placement writes
+    // it in. It is never removed from the list.
+    //
+    // The turn ends once the write is issued; the outcome waits for the
+    // server's acknowledgement (offline: until reconnect), as the whole-list
+    // write before it did, and a refused write is `failed`.
+    const endTurn = await takeOrderTurn();
+    let next: string[] | null;
+    let written: Promise<void>;
+    let base: string[] | null;
+    let issuedAt: number;
+    try {
+      base = (await readStoredOrder()) ?? lastOrder;
+      if (!base) return { kind: 'unread' };
+      next = moveAmongShown(
+        withStoredSlots(base, move.heldIds),
+        new Set(move.shownIds),
+        move.draggedId,
+        move.targetId,
+      );
+      if (!next) return { kind: 'unchanged' };
+      written = writeWholeOrder(next);
+      issuedAt = orderWrites;
+    } finally {
+      endTurn();
+    }
+    try {
+      await written;
+      return { kind: 'written', order: next };
+    } catch (err) {
+      logOrderWriteFailure('moveProject: order write', err);
+      // Not this driver's order after all, unless another write followed it.
+      if (orderWrites === issuedAt) lastOrder = base;
+      return { kind: 'failed' };
+    }
+  }
+
+  /** The create is answered, one way or the other. */
+  function createSettled(id: string, written: Promise<void>): void {
+    if (inFlightCreates.get(id) === written) inFlightCreates.delete(id);
+    rest(queueOf(id));
+  }
+
+  /** Drop everything unsent, and stop this driver for good. */
+  function stop(): void {
+    // The colour and archive changes waiting go too (v0.21.0, O55): one made
+    // before a sign-out never reaches the next account.
+    clearTimeout(prefsTimer);
+    prefsTimer = undefined;
+    pendingPrefs.clear();
+    // No timer, retry or `online` listener outlives this, and the answer of
+    // anything in flight is ignored.
+    // Outstanding promises resolve: their callers were awaiting writes that
+    // are now moot.
+    stopped = true;
+    if (typeof window !== 'undefined') window.removeEventListener('online', sendWaiting);
+    for (const [id, x] of queues) {
+      if (x.attempt) resolveAll(x.attempt.waiters);
+      dropAll(id);
+    }
+    answered();
+  }
+
+  // Listeners open now, each its own way to end it: `dispose` ends them all.
+  const open = new Set<() => void>();
+  let disposed = false;
+  let activeId: string | null = null;
+
+  /** `off` once, however often it is called, and no longer listed. */
+  function opened(off: () => void): () => void {
+    const end = () => {
+      if (open.delete(end)) off();
+    };
+    open.add(end);
+    return end;
+  }
+
   return {
     mode: 'cloud',
     workspaceId: uid,
 
     // ── List operations ───────────────────────────────────
 
+    /**
+     * From the server, or not at all (v0.27.0). `getDocs` answers offline from
+     * the SDK's cache: an empty list on a cold start, an old one on a warm one,
+     * and either would stand for the account's.
+     */
     async loadProjectList(): Promise<ProjectListItem[]> {
-      const snap = await getDocs(membershipQuery());
-      const projects: ProjectListItem[] = [];
-      snap.forEach((d) => {
-        const data = d.data();
-        // Re-attach owner from the raw doc so list consumers can
-        // compute isOwner without an N+1 round-trip per project
-        // (Lessons 38, 49).
-        projects.push(toListItem(d.id, data, uid));
-      });
-      const order = await loadProjectOrder();
-      return sortByOrder(projects, order);
+      return listOf(await getDocsFromServer(membershipQuery()));
     },
+
+    // One with a write of this page still out is no evidence of what the account holds.
+    accountRows: () => lastList && lastList.docs
+      .filter((d) => !d.metadata.hasPendingWrites)
+      .map((d) => mapDataToProject(d.id, d.data(), ignoreSetAside)),
 
     // ── Project CRUD ──────────────────────────────────────
 
     async loadProject(id: string): Promise<Project | null> {
-      const ref = doc(db, PROJECTS_COL, id);
-      const creating = inFlightCreates.get(id);
-      if (creating) {
-        try {
-          return mapDocToProject(await getDocFromCache(ref));
-        } catch {
-          // Not in the cache after all: wait for the create, then ask the
-          // server like any other read.
-          await creating.catch(() => {});
-        }
-      }
-      const snap = await getDoc(ref);
-      return mapDocToProject(snap);
+      // Unsent work is what the person sees, whatever the account holds.
+      const mine = queueOf(id);
+      // With a listener open, the read below answers with the listener's view: older than `shown` while `ahead` is set.
+      if (mine.shown && (unsent(id) || (mine.ahead !== undefined && listeners.get(id)?.size))) return mine.shown;
+      const snap = await getDocFromServer(doc(db, PROJECTS_COL, id));
+      if (!snap.exists()) return null;
+      cloudProjectData(id, snap.data(), noteCloudSetAside);
+      took(mine, snap.data());
+      show(id, mine);
+      return mine.shown ?? null;
     },
 
     async createProject(project: Project, placement?: ProjectPlacement): Promise<void> {
@@ -652,22 +1204,7 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
         actor: uid,
       };
 
-      const docData = stripUndefined({
-        name: project.name,
-        createdAt: project.createdAt,
-        updatedAt: now,
-        workflow: project.workflow,
-        snapshots: project.snapshots,
-        settings: project.settings,
-        _version: DATA_VERSION,
-        // Cloud metadata — only set by createProject
-        owner: uid,
-        members: { [uid]: 'owner' },
-        schemaVersion: SCHEMA_VERSION,
-        // Fingerprinting
-        _originRef: uid,
-        _changeLog: appendChangeLogEntry(project._changeLog, changeLogEntry),
-      });
+      const docData = newProjectData(uid, project, now, appendChangeLogEntry(project._changeLog, changeLogEntry));
 
       // Registered in the same synchronous run as createProject() is called,
       // so a read issued straight after it returns already sees the create.
@@ -679,168 +1216,84 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
         ? placedProjectWrite(project.id, docData, placement)
         : setDoc(doc(db, PROJECTS_COL, project.id), docData);
       inFlightCreates.set(project.id, written);
+      hear(project.id, docData); // what the page shows, and a close holds, until it lands
       try {
         await written;
-      } finally {
-        if (inFlightCreates.get(project.id) === written) {
-          inFlightCreates.delete(project.id);
-        }
-      }
-
-      // Append to project order.
-      //
-      // arrayUnion, not read-then-write: the server applies it to whatever
-      // the document holds when the write lands, so two concurrent creates
-      // both land instead of one overwriting the other. The old code read
-      // the array, appended locally and wrote the whole thing back, and a
-      // second create reading the same array dropped one id.
-      //
-      // arrayUnion appends only values not already present, so it SUBSUMES
-      // the `!order.includes()` guard the read used to feed. Do not keep
-      // both.
-      //
-      // setDoc + merge, NOT updateDoc: updateDoc fails on a missing
-      // document, and the settings doc legitimately does not exist for a new
-      // user. Measured on the emulator: setDoc + merge + arrayUnion on a
-      // non-existent doc yields { projectOrder: ["p1"] }.
-      //
-      // Caught, not thrown: the project already exists once its own write has
-      // landed, so createProject settles on that write alone. A refused
-      // append (e.g. a settings field the rules do not yet allow) left the UI
-      // calling a saved project unsaved and removing its card; a retry then
-      // made a duplicate. Without its entry the project sorts last. Awaited
-      // still, so callers that await createProject keep the write order.
-      //
-      // After a positioned create's order write (v0.19.0), this append finds
-      // the id already there and changes nothing; it is the fallback when the
-      // placement was skipped.
-      try {
-        await setDoc(
-          doc(db, SETTINGS_COL, uid),
-          { projectOrder: arrayUnion(project.id) },
-          { merge: true },
-        );
       } catch (err) {
-        console.error(
-          'createProject: projectOrder append failed:',
-          (err as { code?: string }).code ?? 'unknown',
-        );
+        createSettled(project.id, written);
+        throw err;
       }
+      // Issued before the create counts as settled, so a flush that waits for
+      // the one waits for the other.
+      const appended = countOut(appendToOrder(project.id));
+      createSettled(project.id, written);
+      await appended;
     },
 
-    saveProject(project: Project): Promise<void> {
-      // Supersede any existing pending write for this project and
-      // resolve its promise — the replacement write now carries the
-      // latest data; the earlier caller was fire-and-forget.
-      const existing = pendingWrites.get(project.id);
-      if (existing) {
-        clearTimeout(existing.timeout);
-        existing.resolve();
-      }
-
+    renameProject(id: string, name: string, from: string): Promise<void> {
       return new Promise<void>((resolve, reject) => {
-        queueSave(project, resolve, reject);
+        const x = queueOf(id);
+        noteName(x.changes, from, name, { shown: x.shown, account: accountOf(id, x) });
+        given(id, x, { resolve, reject }, 0);
       });
     },
 
-    async deleteProject(id: string): Promise<void> {
-      // Cancel any pending write for this project
-      const pending = pendingWrites.get(id);
-      if (pending) {
-        clearTimeout(pending.timeout);
-        pendingWrites.delete(id);
-      }
-
-      const ref = doc(db, PROJECTS_COL, id);
-      try {
-        await deleteDoc(ref);
-      } catch (err) {
-        // v0.21.0 (PR #115, CI run 45112517962): a delete whose first commit
-        // landed but whose acknowledgement was lost is sent again by the SDK,
-        // and the rules then see no document (`isCfdOwner(null)`) and refuse
-        // it, though the project is gone (measured on the emulator: refused,
-        // and the document no longer there, 1 run in 30; ci-fix/probe5). The
-        // list then showed the project again until the server's removal came,
-        // and its colour and archive were kept. A refusal is checked against
-        // the server: a document still there (or a read that cannot answer)
-        // keeps the refusal; one gone means the delete was made.
-        if ((err as { code?: string }).code !== 'permission-denied' || !(await isGone(ref))) throw err;
-      }
-
-      // Remove from project order. The mirror of createProject's arrayUnion,
-      // and measured to match the old `filter(pid => pid !== id)` exactly,
-      // including at the doc-absent edge: arrayRemove on a missing document
-      // yields [], which is what filtering an empty read gave.
-      await setDoc(
-        doc(db, SETTINGS_COL, uid),
-        { projectOrder: arrayRemove(id) },
-        { merge: true },
-      );
+    replaceProject(file: Project): Promise<void> {
+      return new Promise<void>((resolve, reject) => {
+        const x = queueOf(file.id);
+        resolveAll(x.waiters); // the file answers the saves it takes the place of
+        noteFile(x.changes, file);
+        given(file.id, x, { resolve, reject }, 0);
+      });
     },
 
-    // ── Preferences (always localStorage) ─────────────────
-
-    getActiveProjectId(): string | null {
-      return localStorage.getItem(LS_ACTIVE_PROJECT);
+    saveProject(project: Project, from: Project, how?: { filled?: boolean }): Promise<void> {
+      return new Promise<void>((resolve, reject) => {
+        const x = queueOf(project.id);
+        noteChanges(x.changes, from, project, { shown: x.shown, account: accountOf(project.id, x), filled: how?.filled });
+        given(project.id, x, { resolve, reject }, DEBOUNCE_CLOUD_MS, project);
+      });
     },
+
+    onSaveLost(callback: (e: SaveLost) => void): () => void {
+      lostListeners.add(callback);
+      return () => {
+        lostListeners.delete(callback);
+      };
+    },
+
+    isUnsent: (id?: string) => (id === undefined ? anythingUnsent() : unsent(id)),
+
+    unsentWork: (): UnsentWork => ({ projects: [...queues.keys()].filter(unsent), others: othersUnsent() }),
+
+    closeHold: () => holdUnsent().held.length,
+
+    endSession(how: 'keep' | 'anyway'): EndedSession {
+      const kept = how === 'keep' ? holdUnsent() : { held: [], notHeld: [] };
+      if (how === 'anyway') for (const x of queues.values()) dropOwnHold(x);
+      stop();
+      return kept;
+    },
+
+    dispose(): void {
+      disposed = true;
+      for (const end of [...open]) end();
+    },
+
+    // All of it counts as unsent: the Delete, and its place in the order.
+    deleteProject: (id: string): Promise<void> => countOut(deleteNow(id)),
+
+    // ── The open project: this page's memory (v0.27.0) ────
+    // The stored pointer is this browser's own, and an account's id never goes in it.
+
+    getActiveProjectId: (): string | null => activeId,
 
     setActiveProjectId(id: string | null): void {
-      if (id) {
-        localStorage.setItem(LS_ACTIVE_PROJECT, id);
-      } else {
-        localStorage.removeItem(LS_ACTIVE_PROJECT);
-      }
+      activeId = id;
     },
 
-    async moveProject(move: ProjectMove): Promise<MoveOutcome> {
-      // v0.20.2 (DASH26 R2o, O53a). A WHOLE-ARRAY write, built from the order
-      // read now, never from a list the tab holds: until v0.20.2 the tab's
-      // list was written as given, so a tab left open undid another device's
-      // reorder, and a project this tab had not listed yet lost its place
-      // (both measured at 3463be9, DASH26 R2 pre-flight). Every stored id
-      // this tab does not show keeps its slot; the move is made among the
-      // shown ones. A failed read (offline) falls back to the last order this
-      // driver read or wrote, so an offline drop is still queued and sent on
-      // reconnect; a driver that never read one writes nothing.
-      //
-      // Still a race with a plain create's arrayUnion (no turn): an append
-      // landing between this read and this write leaves the new id out of
-      // the order, so it sorts last until the next move or placement writes
-      // it in. It is never removed from the list.
-      //
-      // The turn ends once the write is issued; the outcome waits for the
-      // server's acknowledgement (offline: until reconnect), as the whole-list
-      // write before it did, and a refused write is `failed`.
-      const endTurn = await takeOrderTurn();
-      let next: string[] | null;
-      let written: Promise<void>;
-      let base: string[] | null;
-      let issuedAt: number;
-      try {
-        base = (await readStoredOrder()) ?? lastOrder;
-        if (!base) return { kind: 'unread' };
-        next = moveAmongShown(
-          withStoredSlots(base, move.heldIds),
-          new Set(move.shownIds),
-          move.draggedId,
-          move.targetId,
-        );
-        if (!next) return { kind: 'unchanged' };
-        written = writeWholeOrder(next);
-        issuedAt = orderWrites;
-      } finally {
-        endTurn();
-      }
-      try {
-        await written;
-        return { kind: 'written', order: next };
-      } catch (err) {
-        logOrderWriteFailure('moveProject: order write', err);
-        // Not this driver's order after all, unless another write followed it.
-        if (orderWrites === issuedAt) lastOrder = base;
-        return { kind: 'failed' };
-      }
-    },
+    // It counts as unsent from the drop: it may wait for a turn, and for a read of the order.
+    moveProject: (move: ProjectMove): Promise<MoveOutcome> => countOut(moveNow(move)),
 
     // ── Tile colour and archive (v0.21.0, DASH26 R2) ─────
 
@@ -890,22 +1343,22 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
       id: string,
       callback: (project: Project | null) => void,
     ): () => void {
-      const creating = inFlightCreates.get(id);
-      if (!creating) return listenToProject(id, callback);
-
-      // A listen now would be denied — even one opened offline is denied on
-      // reconnect (10/10) — and read as a revoked share. Start once the
-      // create lands; never, if it fails.
-      let stopped = false;
+      if (disposed) return () => {};
+      if (!listeners.has(id)) listeners.set(id, new Set());
+      listeners.get(id)!.add(callback);
+      // While the create is in flight a listen would be denied — even one
+      // opened offline is denied on reconnect (10/10) — and read as a revoked
+      // share. Start once the create lands; never, if it fails.
+      let off = false;
       let unsubscribe: (() => void) | null = null;
-      creating.then(
-        () => { if (!stopped) unsubscribe = listenToProject(id, callback); },
-        () => {},
-      );
-      return () => {
-        stopped = true;
+      const creating = inFlightCreates.get(id);
+      if (creating) creating.then(() => { if (!off) unsubscribe = listenToProject(id); }, () => {});
+      else unsubscribe = listenToProject(id);
+      return opened(() => {
+        off = true;
         unsubscribe?.();
-      };
+        listeners.get(id)?.delete(callback);
+      });
     },
 
     onProjectListChange(
@@ -920,21 +1373,21 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
       // results, or caching `order` at listener-attach time and
       // invalidating only on an explicit moveProject(). Investigate
       // before the next security audit.
-      return onSnapshot(
+      if (disposed) return () => {};
+      let off = false;
+      const unsubscribe = onSnapshot(
         membershipQuery(),
+        // Metadata changes too, so the step from the cache to the server
+        // arrives even when the list did not change (v0.27.0).
+        { includeMetadataChanges: true },
         async (snap: QuerySnapshot) => {
           // hasPendingWrites at query level is intentional (Issue 8)
           if (snap.metadata.hasPendingWrites) return;
-          const projects: ProjectListItem[] = [];
-          snap.forEach((d) => {
-            const data = d.data();
-            // Re-attach owner so the spert:models-changed downstream
-            // listeners (and any other list-snapshot consumer) get
-            // ownership metadata without a follow-up read (Lesson 49).
-            projects.push(toListItem(d.id, data, uid));
-          });
-          const order = await loadProjectOrder();
-          callback(sortByOrder(projects, order));
+          // A delivery from the cache never stands for the account's list; only
+          // a server answer does.
+          if (snap.metadata.fromCache) return;
+          const list = await listOf(snap);
+          if (!off) callback(list);
         },
         (err) => {
           console.error(
@@ -943,6 +1396,10 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
           );
         },
       );
+      return opened(() => {
+        off = true;
+        unsubscribe();
+      });
     },
 
     // ── Export / Import ───────────────────────────────────
@@ -977,43 +1434,20 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
 
     // ── Lifecycle ─────────────────────────────────────────
 
-    flush(): void {
+    /** At a close this sends nothing that arrives (measured): `closeHold` keeps the work. */
+    flush(): Promise<void> {
       writePendingPrefs();
-      for (const [id, { timeout, project, resolve }] of pendingWrites) {
-        clearTimeout(timeout);
-        pendingWrites.delete(id);
-        const payload = buildSavePayload(project);
-        // Fire-and-forget — best-effort flush before unmount/tab close.
-        // Resolve the promise unconditionally because flush() is invoked
-        // when the UI cannot respond to rejections (beforeunload, unmount).
-        setDoc(doc(db, PROJECTS_COL, project.id), payload, {
-          mergeFields: ['name', 'updatedAt', 'workflow', 'snapshots', 'settings', '_version'],
-        }).catch(() => {});
-        resolve();
-      }
+      sendWaiting();
+      if (stopped || !anythingUnsent()) return Promise.resolve();
+      return new Promise((resolve) => { flushed.add(resolve); });
     },
 
-    cancelPendingSaves(): void {
-      // The colour and archive changes waiting go too (v0.21.0, O55): one made
-      // before a sign-out never reaches the next account.
-      clearTimeout(prefsTimer);
-      prefsTimer = undefined;
-      pendingPrefs.clear();
-      // Discard pending debounced writes without firing them. Used on
-      // sign-out to avoid setDoc with revoked credentials. Resolve (not
-      // reject) outstanding promises so fire-and-forget callers are not
-      // broken; they were awaiting coalesced writes that are now moot.
-      for (const { timeout, resolve } of pendingWrites.values()) {
-        clearTimeout(timeout);
-        resolve();
-      }
-      pendingWrites.clear();
-    },
+    cancelPendingSaves: stop,
 
     // ── Invitations (suite-wide) ─────────────────────────
 
     /**
-     * Remove a member from a project. Wrapped in `runTransaction` with
+     * Remove a member from a project. Wrapped in a transaction (`runCloudTransaction`) with
      * three semantic guards (Lesson 50, ARCHITECTURE.md):
      *
      *   1. Pre-tx fast-fail — caller cannot remove themselves. Owners
@@ -1046,7 +1480,7 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
         throw new Error('Cannot remove yourself from a project.');
       }
       const ref = doc(db, PROJECTS_COL, projectId);
-      await runTransaction(db, async (tx) => {
+      await runCloudTransaction(db, async (tx) => {
         const snap = await tx.get(ref);
         if (!snap.exists()) {
           throw new Error('Project not found.');
@@ -1092,7 +1526,7 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
      */
     async changeMemberRole(projectId: string, userId: string, role: AssignableRole): Promise<void> {
       const ref = doc(db, PROJECTS_COL, projectId);
-      await runTransaction(db, async (tx) => {
+      await runCloudTransaction(db, async (tx) => {
         const snap = await tx.get(ref);
         if (!snap.exists()) {
           throw new Error('Project not found.');
@@ -1132,39 +1566,37 @@ export function createFirestoreDriver(uid: string, db: Firestore): StorageDriver
      * `updateDoc`, so offline it fails at once (`unavailable`) instead of
      * waiting for reconnect.
      *
-     * Hold-and-release: a save of this project still in its 200 ms timer is
-     * taken out before the transaction. Made: it is dropped (resolved, as
-     * `cancelPendingSaves` does), and so is any save queued meanwhile; nothing
-     * is written for the project after a Leave. Refused: it goes back in its
-     * timer unchanged, unless a newer save was queued meanwhile, which
-     * carries the latest data and supersedes it (as saveProject does).
+     * Nothing of this project is sent while the Leave is out. Made: what was
+     * unsent is dropped; nothing is written for the project after a Leave.
+     * Refused: it is sent.
      */
     async leaveProject(projectId: string): Promise<void> {
-      const held = holdSave(projectId);
       const ref = doc(db, PROJECTS_COL, projectId);
-      try {
-        await runTransaction(db, async (tx) => {
-          const snap = await tx.get(ref);
-          const data = snap.exists() ? (snap.data() as { owner?: unknown; members?: unknown }) : undefined;
-          if (data?.owner === uid) throw new LeaveRefusedError('owner');
-          const members = data?.members;
-          if (
-            typeof members !== 'object' || members === null
-            || !Object.prototype.hasOwnProperty.call(members, uid)
-          ) {
-            throw new LeaveRefusedError('not-member');
-          }
-          tx.update(ref, { [`members.${uid}`]: deleteField() });
+      // The Leave's answer can be lost: made, it is then refused at the READ of
+      // the next run, for a person who has left may not read the project. That
+      // counts as made. Never a refused COMMIT: that one says it was not made.
+      let handed = false;
+      let made = false;
+      const leave = async (tx: Transaction): Promise<void> => {
+        const snap = await tx.get(ref).catch((err: unknown) => {
+          made = handed && codeOf(err) === 'permission-denied';
+          throw err;
         });
-      } catch (err) {
-        if (held) {
-          if (pendingWrites.has(projectId)) held.resolve();
-          else queueSave(held.project, held.resolve, held.reject);
+        const data = snap.exists() ? (snap.data() as { owner?: unknown; members?: unknown }) : undefined;
+        if (data?.owner === uid) throw new LeaveRefusedError('owner');
+        const members = data?.members;
+        if (
+          typeof members !== 'object' || members === null
+          || !Object.prototype.hasOwnProperty.call(members, uid)
+        ) {
+          throw new LeaveRefusedError('not-member');
         }
-        throw err;
-      }
-      held?.resolve();
-      holdSave(projectId)?.resolve();
+        tx.update(ref, { [`members.${uid}`]: deleteField() });
+        handed = true;
+      };
+      await countOut(holdingBack(projectId, () => runCloudTransaction(db, leave).catch((err: unknown) => {
+        if (!made) throw err;
+      })));
     },
 
     /**

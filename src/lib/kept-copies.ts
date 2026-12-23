@@ -34,12 +34,12 @@ function withoutZeros(snapshot: Snapshot): Snapshot {
 }
 
 /** The work in a project, as one text. Stored order counts for nothing: the app sorts days and states itself. */
-function workOf({ name, workflow, snapshots }: { name: string; workflow: WorkflowState[]; snapshots: Snapshot[] }): string {
+export function workOf({ name, workflow, snapshots }: { name: string; workflow: WorkflowState[]; snapshots: Snapshot[] }): string {
   return JSON.stringify([name, sortWorkflow(workflow), sortSnapshots(snapshots).map(withoutZeros)], inKeyOrder);
 }
 
 /** Two 32-bit hashes and the length: short enough to keep for every project, and synchronous, which `crypto.subtle` is not. */
-function fingerprint(work: string): string {
+export function fingerprint(work: string): string {
   let a = 0x811c9dc5;
   let b = 0x41c6ce57;
   for (let i = 0; i < work.length; i++) {

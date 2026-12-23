@@ -46,7 +46,7 @@
 
 import { type User } from 'firebase/auth';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
-import { db } from './firebase';
+import { currentDb } from './account/instance';
 import { PROFILES_COL } from './firestore-helpers';
 import { denormalizeLastFirst } from './auth-name';
 
@@ -73,6 +73,7 @@ function buildPayload(user: User): ProfilePayload {
 }
 
 export function writeUserProfile(user: User): void {
+  const db = currentDb();
   if (!db) return;
   const payload = buildPayload(user);
   setDoc(doc(db, PROFILES_COL, user.uid), payload, { merge: true }).catch(

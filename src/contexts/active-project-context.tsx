@@ -10,22 +10,31 @@ import {
   useState,
   useCallback,
   useEffect,
+  useRef,
   type ReactNode,
 } from 'react';
+import { flushSync } from 'react-dom';
 import type { Project, WorkflowState, Snapshot, ProjectSettings } from '@/types';
 import { useProjectList } from './project-list-context';
 import { useStorage } from './storage-context';
-import { registerDataReset } from '@/lib/app-data-reset-registry';
 import type { StorageDriver } from '@/lib/storage-driver';
 import { isStorageFullError } from '@/lib/storage-errors';
 
+/** An open project that could not be read from the account is read again after this long, and when the browser comes back online. */
+const PROJECT_RETRY_MS = 15_000;
+
 interface ActiveProjectContextValue {
   project: Project | null;
+  /** v0.27.0: the open project could not be read from the account, and nothing of it is here. It is tried again by itself. */
+  unreachable: boolean;
+  /** "Try again". */
+  retryProject: () => void;
   workflow: WorkflowState[];
   snapshots: Snapshot[];
   settings: ProjectSettings;
   updateWorkflow: (states: WorkflowState[]) => void;
-  updateSnapshots: (snapshots: Snapshot[]) => void;
+  /** `filled`: a day new here came from Add Row, its counts copied by the page, not typed. */
+  updateSnapshots: (snapshots: Snapshot[], how?: { filled?: boolean }) => void;
   updateSettings: (patch: Partial<ProjectSettings>) => void;
   /**
    * v0.19.0 (DASH26 R25, O24): true once a save of an edit was refused because
@@ -56,12 +65,14 @@ const ActiveProjectContext = createContext<ActiveProjectContextValue | null>(nul
 function saveEdit(
   driver: StorageDriver,
   project: Project,
+  from: Project,
   where: string,
   onSaved: (storageFull: boolean) => void,
+  how?: { filled?: boolean },
 ): void {
   let saved: Promise<void>;
   try {
-    saved = driver.saveProject(project);
+    saved = driver.saveProject(project, from, how);
   } catch (err) {
     saved = Promise.reject(err);
   }
@@ -89,28 +100,61 @@ export function ActiveProjectProvider({ children }: { children: ReactNode }) {
   const [project, setProject] = useState<Project | null>(null);
   const [storageFull, setStorageFull] = useState(false);
   const dismissStorageFull = useCallback(() => setStorageFull(false), []);
+  // v0.27.0: a new driver is another place; the project open in the one before is not shown with it.
+  const [driverSeen, setDriverSeen] = useState(driver);
+  const [failed, setFailed] = useState(false);
+  if (driverSeen !== driver) {
+    setDriverSeen(driver);
+    setProject(null);
+    setFailed(false);
+  }
   const listedName = projects.find((p) => p.id === activeProjectId)?.name;
 
   // Load project when activeProjectId changes — async with cancellation.
   // projectUpdateKey is bumped by applyImportMerge after a local-mode replace
   // of the active project, forcing a fresh read from storage. Cloud mode never
   // increments the key; it sets importedActiveProject (below).
+  // v0.27.0: an account that could not be reached is asked again by itself. A
+  // refusal (deleted, or access lost) is an answer: nothing more is asked.
+  const loadRef = useRef<() => void>(() => {});
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- another project, another answer
+    setFailed(false);
     if (!activeProjectId) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- clear stale project when ID is removed
       setProject(null);
       return;
     }
     let cancelled = false;
-    driver.loadProject(activeProjectId).then((p) => {
-      if (!cancelled) {
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const load = () => {
+      clearTimeout(again);
+      driver.loadProject(activeProjectId).then((p) => {
+        if (cancelled) return;
+        window.removeEventListener('online', load);
         setProject(p);
-      }
-    }).catch((err) => {
-      console.error('Failed to load project:', (err as { code?: string }).code ?? 'unknown');
-    });
-    return () => { cancelled = true; };
+        setFailed(false);
+      }).catch((err: unknown) => {
+        const code = (err as { code?: string }).code ?? 'unknown';
+        console.error('Failed to load project:', code);
+        if (cancelled || driver.mode !== 'cloud') return;
+        const refused = code === 'permission-denied';
+        // Never the project open before, under this one's name.
+        setProject((prev) => (!refused && prev?.id === activeProjectId ? prev : null));
+        setFailed(!refused);
+        if (refused) window.removeEventListener('online', load);
+        else again = setTimeout(load, PROJECT_RETRY_MS);
+      });
+    };
+    loadRef.current = load;
+    if (driver.mode === 'cloud') window.addEventListener('online', load);
+    load();
+    return () => {
+      cancelled = true;
+      clearTimeout(again);
+      window.removeEventListener('online', load);
+    };
   }, [activeProjectId, driver, projectUpdateKey]);
+  const retryProject = useCallback(() => loadRef.current(), []);
 
   // v0.17.6: take a rename of the open project into this copy. renameProject
   // (ProjectListContext) saves the stored project under the new name and
@@ -171,6 +215,7 @@ export function ActiveProjectProvider({ children }: { children: ReactNode }) {
       if (isLeaving(custom.detail.id)) return;
       if (custom.detail.id === activeProjectId) {
         setProject(null);
+        setFailed(false);
         // TODO (L1 / future): surface a user-visible message once a
         // notification channel exists.
       }
@@ -183,15 +228,22 @@ export function ActiveProjectProvider({ children }: { children: ReactNode }) {
 
   // Flush pending writes on unmount
   useEffect(() => {
-    return () => driver.flush();
+    return () => { void driver.flush(); };
   }, [driver]);
 
   // D2: Register both beforeunload (desktop) and pagehide (iOS Safari, bfcache)
   // with distinct handler references so removeEventListener can unregister each
   // independently.
+  // v0.27.0: a transaction started at a close does not arrive (measured), so at
+  // `pagehide` the field in focus commits first, and then what the account does
+  // not have is kept in this browser.
   useEffect(() => {
-    const handleBeforeUnload = () => driver.flush();
-    const handlePageHide = () => driver.flush();
+    const handleBeforeUnload = () => { void driver.flush(); };
+    const handlePageHide = () => {
+      flushSync(() => (document.activeElement as HTMLElement | null)?.blur?.());
+      driver.closeHold?.();
+      void driver.flush();
+    };
     window.addEventListener('beforeunload', handleBeforeUnload);
     window.addEventListener('pagehide', handlePageHide);
     return () => {
@@ -200,57 +252,46 @@ export function ActiveProjectProvider({ children }: { children: ReactNode }) {
     };
   }, [driver]);
 
-  // Register a synchronous reset callback invoked by StorageProvider's
-  // sign-out cleanup BEFORE the storage swap fires.
-  useEffect(() => {
-    return registerDataReset(() => {
-      setProject(null);
-    });
-  }, []);
-
+  // v0.27.0: every edit is built on `project` as THIS render has it, the same
+  // object the components drew `workflow`, `snapshots` and `settings` from. In
+  // cloud mode the driver is given both, so a delivery between the render and
+  // the edit is not taken for the person's change, and it gives back the copy to
+  // show. In local mode the edit goes on the newest copy, as before.
+  const edit = useCallback(
+    (patch: (p: Project) => Partial<Project>, where: string, how?: { filled?: boolean }) => {
+      if (!project) return;
+      if (driver.mode === 'cloud') {
+        saveEdit(driver, { ...project, ...patch(project) }, project, where, setStorageFull, how);
+        return;
+      }
+      setProject((prev) => {
+        if (!prev) return prev;
+        const updated = { ...prev, ...patch(prev) };
+        saveEdit(driver, updated, prev, where, setStorageFull);
+        return updated;
+      });
+    },
+    [driver, project],
+  );
   const updateWorkflow = useCallback(
-    (states: WorkflowState[]) => {
-      setProject((prev) => {
-        if (!prev) return prev;
-        const updated = { ...prev, workflow: states };
-        saveEdit(driver, updated, 'updateWorkflow', setStorageFull);
-        return updated;
-      });
-    },
-    [driver]
+    (workflow: WorkflowState[]) => edit(() => ({ workflow }), 'updateWorkflow'),
+    [edit],
   );
-
   const updateSnapshots = useCallback(
-    (snapshots: Snapshot[]) => {
-      setProject((prev) => {
-        if (!prev) return prev;
-        const updated = { ...prev, snapshots };
-        saveEdit(driver, updated, 'updateSnapshots', setStorageFull);
-        return updated;
-      });
-    },
-    [driver]
+    (snapshots: Snapshot[], how?: { filled?: boolean }) => edit(() => ({ snapshots }), 'updateSnapshots', how),
+    [edit],
   );
-
   const updateSettings = useCallback(
-    (patch: Partial<ProjectSettings>) => {
-      setProject((prev) => {
-        if (!prev) return prev;
-        const updated = {
-          ...prev,
-          settings: { ...prev.settings, ...patch },
-        };
-        saveEdit(driver, updated, 'updateSettings', setStorageFull);
-        return updated;
-      });
-    },
-    [driver]
+    (patch: Partial<ProjectSettings>) => edit((p) => ({ settings: { ...p.settings, ...patch } }), 'updateSettings'),
+    [edit],
   );
 
   return (
     <ActiveProjectContext.Provider
       value={{
         project,
+        unreachable: failed && project === null,
+        retryProject,
         workflow: project?.workflow ?? [],
         snapshots: project?.snapshots ?? [],
         settings: project?.settings ?? DEFAULT_SETTINGS,

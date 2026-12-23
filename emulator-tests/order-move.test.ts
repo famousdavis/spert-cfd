@@ -13,7 +13,7 @@ import { createFirestoreDriver } from '@/lib/firestore-driver'
 import type { ProjectMove } from '@/lib/storage-driver'
 import { buildClone } from '@/lib/clone-project'
 import { PROJECTS_COL, SETTINGS_COL } from '@/lib/firestore-helpers'
-import { client, closeClients, newProject, seedMembers, serverSettings, sleep, uniqueId } from './helpers'
+import { client, closeClients, newProject, outcome, seedMembers, serverSettings, sleep, uniqueId } from './helpers'
 
 afterEach(closeClients)
 
@@ -132,8 +132,9 @@ it("P-A3: a tab that never read an order writes nothing, and nothing lands on re
   await getDocs(query(collection(db, PROJECTS_COL), where(`members.${uid}`, 'in', ['owner', 'editor', 'viewer'])))
   await disableNetwork(db)
   const here = createFirestoreDriver(uid, db)
-  const held = (await here.loadProjectList()).map((p) => p.id)
-  expect(held).toHaveLength(3) // tiles on screen
+  // Since v0.27.0 the list is read from the server, so it fails here with the order's read.
+  expect(await outcome(here.loadProjectList())).toBe('rejected:unavailable')
+  const held = [a.id, b.id, c.id]
   expect(await here.moveProject(move(c.id, a.id, held))).toEqual({ kind: 'unread' })
   await enableNetwork(db)
   await sleep(500)

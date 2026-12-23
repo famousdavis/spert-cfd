@@ -4,7 +4,6 @@
 
 'use client';
 
-import { StorageSection } from './storage-section';
 import { ProjectExportSection } from './project-export-section';
 import { LocalWarningSetting } from './local-warning-setting';
 
@@ -14,7 +13,6 @@ export function SettingsTab() {
     // the page's h1, rendered by AppShell), in X4's capped column. The page
     // scrolls, not this; each block keeps its reading width.
     <div className="*:max-w-4xl">
-      <StorageSection />
       <ProjectExportSection />
       <LocalWarningSetting />
     </div>

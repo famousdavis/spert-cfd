@@ -195,9 +195,8 @@ describe('handleClaimSettled (key-gated, R1)', () => {
 });
 
 describe('authEdge', () => {
-  it('pre_auth → claiming at sign-in; claiming → idle at sign-out (R2)', () => {
+  it('pre_auth → claiming at sign-in (R2)', () => {
     expect(authEdge({ kind: 'pre_auth', tokenId: 't' }, true)).toEqual({ kind: 'claiming', tokenId: 't' });
-    expect(authEdge({ kind: 'claiming', tokenId: 't' }, false)).toEqual({ kind: 'idle' });
   });
 
   it('nothing else moves: an answer that arrived first is never overwritten by sign-in', () => {

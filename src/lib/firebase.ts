@@ -29,11 +29,15 @@ export const auth = app ? getAuth(app) : null;
 // memoryLocalCache avoids stale security rule decisions that persist in IndexedDB
 // and cause "Missing or insufficient permissions" errors after rules change.
 // See cloud-storage-guide ARCHITECTURE.md §21.5.
+// ⚠️ Read by lib/account/instance.ts alone: everything else calls its `currentDb()`,
+// because the end of a session replaces this instance.
 export const db = app
   ? initializeFirestore(app, { localCache: memoryLocalCache() })
   : null;
 export const googleProvider = app ? new GoogleAuthProvider() : null;
 export const microsoftProvider = app ? new OAuthProvider('microsoft.com') : null;
+// Always ask which account: a shared computer may still be signed in to someone else's.
+for (const provider of [googleProvider, microsoftProvider]) provider?.setCustomParameters({ prompt: 'select_account' });
 
 // ─── Cloud Functions (suite-wide, shared spert-suite project) ───
 // Schemas defined in spert-landing-page/functions/src. Region us-central1.

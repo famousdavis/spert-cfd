@@ -12,7 +12,6 @@ import type {
   ImportDecisions,
 } from '@/lib/import-utils';
 import { useEscapeKey } from '@/lib/use-dismiss';
-import { useStorage } from '@/contexts/storage-context';
 
 interface ImportPreviewSectionProps {
   incoming: Project[];
@@ -21,8 +20,6 @@ interface ImportPreviewSectionProps {
   applying: boolean;
   /** C2: true while the storage driver is hydrating its project list. */
   driverLoading: boolean;
-  /** C1: count of existing projects in the workspace at preview time. */
-  existingCount: number;
   onSetDecision: (projectId: string, resolution: ConflictResolution) => void;
   onConfirm: () => void;
   onCancel: () => void;
@@ -40,20 +37,10 @@ export function ImportPreviewSection({
   decisions,
   applying,
   driverLoading,
-  existingCount,
   onSetDecision,
   onConfirm,
   onCancel,
 }: ImportPreviewSectionProps) {
-  // Data-sourcing note: driverLoading and existingCount arrive as props —
-  // consistent with the existing pattern and avoids re-subscribing to the
-  // project list. `mode` is read from useStorage() directly because threading
-  // it as a prop for one read adds noise without architectural benefit;
-  // ImportPreviewSection already lives inside StorageProvider. If more storage
-  // context is needed here in the future, consider promoting to props for
-  // consistency.
-  const { mode } = useStorage();
-
   // M3: Move focus to the heading on mount for screen-reader announcement.
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -97,23 +84,6 @@ export function ImportPreviewSection({
         {driverLoading && (
           <p className="mb-3 rounded bg-amber-50 dark:bg-amber-900/20 px-3 py-2 text-xs text-amber-700 dark:text-gray-100">
             Project list is updating — please wait before confirming.
-          </p>
-        )}
-      </div>
-
-      {/* C1: Cloud hydration hint per IMPORT-DESIGN-GUIDE §"Cloud Hydration
-          Hint in Preview UI". Trigger: cloud mode + zero existing projects +
-          non-zero incoming projects. existingCount === 0 (not
-          conflicts.length === 0) is the correct signal — conflicts only
-          counts incoming projects that matched an existing one; a user with
-          5 existing projects importing 2 new projects with no overlaps
-          produces conflicts.length === 0 but existingCount === 5. The hint
-          must not fire in that case. */}
-      <div role="status" aria-live="polite">
-        {mode === 'cloud' && existingCount === 0 && incoming.length > 0 && (
-          <p className="mb-3 rounded bg-amber-50 dark:bg-amber-900/20 px-3 py-2 text-xs text-amber-700 dark:text-gray-100">
-            If you just enabled cloud sync, your existing projects may still be
-            loading. Cancel and try again once the dashboard shows your projects.
           </p>
         )}
       </div>

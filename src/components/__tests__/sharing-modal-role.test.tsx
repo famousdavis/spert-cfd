@@ -41,7 +41,6 @@ vi.mock('@/contexts/auth-context', () => ({
 }));
 vi.mock('@/contexts/storage-context', () => ({
   useStorage: () => ({
-    mode: 'cloud',
     driver: {
       mode: 'cloud',
       loadProject: async () => staleProject,
@@ -108,5 +107,16 @@ describe('the sharing window: changing a role', () => {
     await openAndChangeEditorToViewer();
 
     expect(await screen.findByText('Failed to change role')).toBeTruthy();
+  });
+
+  // ACCT26 (U2): offline with the sign-in run out, the SDK's words are "Firebase: Error (auth/network-request-failed).".
+  it("shows the old words, not the SDK's, when the sign-in could not be renewed", async () => {
+    h.changeMemberRole.mockRejectedValue(
+      Object.assign(new Error('Firebase: Error (auth/network-request-failed).'), { code: 'auth/network-request-failed' }),
+    );
+    await openAndChangeEditorToViewer();
+
+    expect(await screen.findByText('Failed to change role')).toBeTruthy();
+    expect(screen.queryByText(/Firebase/)).toBeNull();
   });
 });

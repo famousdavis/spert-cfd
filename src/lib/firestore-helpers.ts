@@ -2,7 +2,9 @@
 // Licensed under the GNU General Public License v3.0.
 // See LICENSE file in the project root for full license text.
 
-import type { ChangeLogEntry } from '@/types';
+import type { ChangeLogEntry, Project } from '@/types';
+import { SCHEMA_VERSION } from './constants';
+import { DATA_VERSION } from './migrations';
 
 // ── Collection names ────────────────────────────────────
 
@@ -55,4 +57,22 @@ export function appendChangeLogEntry(
     return updated.slice(updated.length - MAX_CHANGELOG_ENTRIES);
   }
   return updated;
+}
+
+/** The document of a project made in the account now: the only fields a create sends. */
+export function newProjectData(uid: string, project: Project, now: string, changeLog: ChangeLogEntry[]) {
+  return stripUndefined({
+    name: project.name,
+    createdAt: project.createdAt,
+    updatedAt: now,
+    workflow: project.workflow,
+    snapshots: project.snapshots,
+    settings: project.settings,
+    _version: DATA_VERSION,
+    owner: uid,
+    members: { [uid]: 'owner' },
+    schemaVersion: SCHEMA_VERSION,
+    _originRef: uid,
+    _changeLog: changeLog,
+  });
 }

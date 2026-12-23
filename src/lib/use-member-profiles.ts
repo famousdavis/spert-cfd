@@ -6,7 +6,7 @@
 
 import { useState, useEffect } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { currentDb } from '@/lib/account/instance';
 import { useAuth } from '@/contexts/auth-context';
 import { PROFILES_COL, SUITE_PROFILES_COL } from '@/lib/profile-writes';
 
@@ -54,7 +54,7 @@ export function useMemberProfiles(uids: string[]): Record<string, MemberProfile>
     // A synchronous setState in an effect body trips react-hooks/
     // set-state-in-effect and causes a cascading render; deferring it does not.
     (async () => {
-      const database = db;
+      const database = currentDb();
       if (!database || uids.length === 0) {
         if (!cancelled) setProfiles({});
         return;

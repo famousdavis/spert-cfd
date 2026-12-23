@@ -8,7 +8,7 @@
 //   no heading in the header; the current item, or none off the tabs' route.
 // - main's exceptions: X1 (`--fit`) on the CFD tab only, X4 (`--capped`) on Settings, About and the changelog only.
 // - The notices' order (contract §6) in the frame's slot, after the load only.
-// - Loading (contract §7): the frame and the tab's heading row, "Loading...", the chip aria-disabled (D6).
+// - Loading (contract §7): the frame and the tab's heading row, and "Loading...".
 // - N10, routes: off "/" an item or the brand sets the tab and returns to "/"; on "/" nothing routes.
 // The Projects tab and the CFD tab's panel are stand-ins here: their own heading row is pinned in
 // projects-tab-toolbar.test.tsx and projects-tab-frame.test.tsx, the panel in project-dashboard-*.test.tsx.
@@ -26,8 +26,9 @@ const h = vi.hoisted(() => ({
 const { passThrough } = vi.hoisted(() => ({ passThrough: ({ children }: { children: ReactNode }) => children }));
 
 vi.mock('next/navigation', () => ({ usePathname: () => h.pathname, useRouter: () => ({ push: h.push }) }));
-vi.mock('@/contexts/auth-context', () => ({ AuthProvider: passThrough, useAuth: () => ({ user: null }) }));
-vi.mock('@/contexts/storage-context', () => ({ StorageProvider: passThrough, useStorage: () => ({ mode: 'local' }) }));
+vi.mock('@/contexts/auth-context', async (real) => ({
+  ...(await real<typeof import('@/contexts/auth-context')>()), AuthProvider: passThrough, useAuth: () => ({ user: null, status: 'signedOut', firebaseAvailable: true }) }));
+vi.mock('@/contexts/storage-context', () => ({ useStorage: () => ({ driver: { mode: 'local' } }) }));
 vi.mock('@/contexts/project-list-context', () => ({
   ProjectListProvider: passThrough,
   useProjectList: () => ({ isLoaded: h.isLoaded, projects: [], switchProject: vi.fn() }),
@@ -37,7 +38,6 @@ vi.mock('../invitation-banner', () => ({ InvitationBanner: () => <div data-notic
 vi.mock('../first-run-banner', () => ({ FirstRunBanner: () => <div data-notice="terms" /> }));
 vi.mock('../local-storage-warning-banner', () => ({ LocalStorageWarningBanner: () => <div data-notice="caution" /> }));
 vi.mock('../cloud-load-notice-banner', () => ({ CloudLoadNoticeBanner: () => <div data-notice="cloud-load" /> }));
-vi.mock('../cloud-storage-modal', () => ({ CloudStorageModal: ({ open }: { open: boolean }) => (open ? <div role="dialog" aria-label="Cloud Storage" /> : null) }));
 vi.mock('../projects-tab', async () => {
   const { HeadingRow } = await import('../heading-row');
   return { ProjectsTab: () => <><HeadingRow>Projects</HeadingRow><p>projects body</p></> };
@@ -163,24 +163,12 @@ describe('the frame on every screen (N3)', () => {
 });
 
 describe('loading (contract §7, D6)', () => {
-  it('renders the frame first: the heading row and "Loading..." in main, no notices yet, the chip aria-disabled', () => {
+  it('renders the frame first: the heading row and "Loading..." in main, no Terms notice yet', () => {
     h.isLoaded = false;
     show();
     framed('Projects', 'Projects');
     expect(main().textContent).toContain('Loading...');
-    expect(document.querySelector('[data-sf="notices"]')!.children).toHaveLength(0);
-    const chip = screen.getByRole('button', { name: 'Sign in' });
-    expect(chip.getAttribute('aria-disabled')).toBe('true');
-    fireEvent.click(chip);
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-
-  it('after the load the chip is no longer aria-disabled, and opens Cloud Storage', () => {
-    show();
-    const chip = screen.getByRole('button', { name: 'Sign in' });
-    expect(chip.hasAttribute('aria-disabled')).toBe(false);
-    fireEvent.click(chip);
-    expect(screen.getByRole('dialog', { name: 'Cloud Storage' })).toBeTruthy();
+    expect(document.querySelector('[data-notice="terms"]')).toBeNull();
   });
 
   it('on another route the page shows at once, not "Loading..."', () => {

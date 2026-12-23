@@ -53,8 +53,8 @@ const EXPECTED: [string, string[]][] = [
     'More help in the Help Center ↗',
   ]],
   ['Your data and storage', [
-    "Unless you sign in and choose cloud storage, SPERT® CFD keeps your projects in this browser, on this device, and sends them to no server. Clearing this site's data deletes them, so export a backup from time to time.",
-    'If you sign in, with Google or with a Microsoft work or school account, and choose cloud storage, your projects are saved to your account in Google Firebase, over encrypted (HTTPS) connections. You can then open them on any device and share them with other people.',
+    "Until you sign in, SPERT® CFD keeps your projects in this browser, on this device, and sends them to no server. Clearing this site's data deletes them, so export a backup from time to time.",
+    "When you sign in, with Google or with a Microsoft work or school account, SPERT® CFD shows and saves the projects in your account in Google Firebase, over encrypted (HTTPS) connections, and you can open them on any device and share them with other people. The projects already in this browser stay here until you move them into your account, and signing out shows them. Your account's projects need a connection. Export a backup before you lose access to a work or school account.",
   ]],
   ['Version and license', [
     `Version ${APP_VERSION} · What's new`,

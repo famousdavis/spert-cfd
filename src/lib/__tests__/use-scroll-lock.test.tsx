@@ -14,8 +14,6 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { useScrollLock, scrollLockHolds } from '../use-scroll-lock';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { ConsentModal } from '@/components/consent-modal';
-import { SwitchToLocalDialog } from '@/components/switch-to-local-dialog';
 import { ProjectDialog } from '@/components/project-dialog';
 import { CsvImportModal } from '@/components/grid/csv-import-modal';
 
@@ -56,8 +54,6 @@ describe('useScrollLock', () => {
 describe('the dialogs take it while open', () => {
   const cases: Array<[string, () => React.ReactElement]> = [
     ['ConfirmDialog', () => <ConfirmDialog title="Delete Project" message="Delete?" confirmLabel="Delete" onConfirm={vi.fn()} onCancel={vi.fn()} />],
-    ['ConsentModal', () => <ConsentModal onAccept={vi.fn()} onCancel={vi.fn()} />],
-    ['SwitchToLocalDialog', () => <SwitchToLocalDialog projectCount={1} onKeepLocalCopy={vi.fn(async () => {})} onDiscard={vi.fn()} onCancel={vi.fn()} />],
     ['ProjectDialog', () => <ProjectDialog identity="new" title="New Project" initialName="" submitLabel="Create" onSubmit={vi.fn()} onCancel={vi.fn()} returnFocusTo={() => null} />],
     ['CsvImportModal', () => <CsvImportModal workflow={[]} snapshots={[]} onImport={vi.fn()} onClose={vi.fn()} />],
   ];
@@ -86,8 +82,8 @@ describe('census: every fixed-overlay component in src/components calls useScrol
     return /export const OVERLAY/.test(src) ? [join(root, 'project-dialog.tsx')] : [p];
   });
 
-  it('finds the seven overlay dialogs (a must-find control: the census cannot pass by finding none)', () => {
-    expect(new Set(toCheck.map((p) => relative(root, p))).size).toBe(7);
+  it('finds the five overlay dialogs (a must-find control: the census cannot pass by finding none)', () => {
+    expect(new Set(toCheck.map((p) => relative(root, p))).size).toBe(5);
   });
 
   for (const p of [...new Set(toCheck)]) {

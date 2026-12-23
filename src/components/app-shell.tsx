@@ -8,10 +8,13 @@ import { Suspense, useState, useCallback, useEffect, useRef, type ReactNode } fr
 import { usePathname, useRouter } from 'next/navigation';
 import { ProjectListProvider, useProjectList } from '@/contexts/project-list-context';
 import { ActiveProjectProvider, useActiveProject } from '@/contexts/active-project-context';
-import { AuthProvider } from '@/contexts/auth-context';
-import { StorageProvider } from '@/contexts/storage-context';
+import { AuthProvider, useSession } from '@/contexts/auth-context';
+import { registerPage } from '@/lib/account/page';
 import { cfdHeading } from '@/lib/cfd-heading';
 import { sampleLoadedText } from '@/lib/sample-name';
+import { AccountSurfaces } from './account/account-surfaces';
+import { RestoringBody, UnreachableList } from './account/bodies';
+import { CandidatesNotice, MovedLineNotice, SaveLostNotice, SessionEndNotice } from './account/notices';
 import { ErrorBoundary } from './error-boundary';
 import { AppHeader } from './app-header';
 import { TabNavigation, type TabId } from './tab-navigation';
@@ -24,7 +27,6 @@ import { CloudLoadNoticeBanner } from './cloud-load-notice-banner';
 import { SettingsTab } from './settings-tab';
 import { AboutTab } from './about-tab';
 import { Footer } from './footer';
-import { CloudStorageModal } from './cloud-storage-modal';
 import { InvitationBanner } from './invitation-banner';
 import { ViewErrorNotice } from './view-error-notice';
 
@@ -54,14 +56,11 @@ export function AppShell({ children }: { children?: ReactNode }) {
   return (
     <ErrorBoundary>
       <AuthProvider>
-        {/* Contract §7, "Loading": while the storage driver is not ready (every
-            first load, and every storage switch), the gate shows the frame with
-            only its body loading, never a bare "Loading..." screen. */}
-        <StorageProvider fallback={<LoadingFrame>{children}</LoadingFrame>}>
-          <ProjectListProvider>
+        <ProjectListProvider>
+          <ActiveProjectProvider>
             <AppContent>{children}</AppContent>
-          </ProjectListProvider>
-        </StorageProvider>
+          </ActiveProjectProvider>
+        </ProjectListProvider>
       </AuthProvider>
     </ErrorBoundary>
   );
@@ -100,22 +99,20 @@ function TabHeading({ tab }: { tab: TabId }) {
   }
 }
 
-/** The body while loading (contract §7): the tab's heading row, then the words. On another route, its page. */
-function loadingBody(onTabsRoute: boolean, tab: TabId, page: ReactNode): ReactNode {
-  if (!onTabsRoute) return page;
+/** A tab whose data is not here: its heading row, then what the page says instead (contract §7). */
+function insteadOfTab(tab: TabId, said: ReactNode): ReactNode {
   return (
     <>
       <TabHeading tab={tab} />
-      <p className="sf-below text-gray-500 dark:text-gray-400">Loading...</p>
+      {said}
     </>
   );
 }
+const LOADING = <p className="sf-below text-gray-500 dark:text-gray-400">Loading...</p>;
 
 interface FrameProps {
   activeTab: TabId | null;
   onSelectTab: (tab: TabId) => void;
-  onOpenModal: () => void;
-  accountUnavailable?: boolean;
   notices?: ReactNode;
   mainClassName: string;
   body: ReactNode;
@@ -123,22 +120,18 @@ interface FrameProps {
 }
 
 /** The frame itself, the same in every state: loading, loaded, on any route. */
-function Frame({ activeTab, onSelectTab, onOpenModal, accountUnavailable, notices, mainClassName, body, after }: FrameProps) {
+function Frame({ activeTab, onSelectTab, notices, mainClassName, body, after }: FrameProps) {
   return (
     <div className="sf-app" data-sf="app">
       <a href="#main" className="sf-skip" data-sf="skip">
         Skip to main content
       </a>
-      <AppHeader
-        onNavigateHome={() => onSelectTab('projects')}
-        onOpenModal={onOpenModal}
-        accountUnavailable={accountUnavailable}
-      />
+      <AppHeader onNavigateHome={() => onSelectTab('projects')} />
       <TabNavigation activeTab={activeTab} onTabChange={onSelectTab} />
       {/* The app-wide notices, in the frame's slot directly under the
-          navigation: the invitation, then the terms notice, then the
-          local-storage caution, then the cloud-load caution (contract §6,
-          today's order). The stylesheet hides the slot when no notice shows. */}
+          navigation: the invitation, the first-run notice, how the last session
+          ended, a change that was lost, the local-storage caution, the moved
+          line, the candidates line, the cloud-load caution (v0.27.0, §12). The stylesheet hides the slot when no notice shows. */}
       <div className="sf-col sf-notices" data-sf="notices">
         {notices}
       </div>
@@ -151,21 +144,6 @@ function Frame({ activeTab, onSelectTab, onOpenModal, accountUnavailable, notice
   );
 }
 
-/** The storage gate's frame: the driver is not ready, so the list is not mounted and Cloud Storage can't open yet. */
-function LoadingFrame({ children }: { children?: ReactNode }) {
-  const { pathname, onTabsRoute, leaveForTabs } = useTabsRoute();
-  return (
-    <Frame
-      activeTab={onTabsRoute ? 'projects' : null}
-      onSelectTab={leaveForTabs}
-      onOpenModal={() => {}}
-      accountUnavailable
-      mainClassName={mainClass(onTabsRoute, pathname, 'projects')}
-      body={loadingBody(onTabsRoute, 'projects', children)}
-    />
-  );
-}
-
 /** The CFD tab's `h1`: the project the panel shows (the LOADED one, as its per-project key), else "CFD". */
 function CfdHeadingRow() {
   const { project } = useActiveProject();
@@ -174,10 +152,10 @@ function CfdHeadingRow() {
 }
 
 function AppContent({ children }: { children?: ReactNode }) {
-  const { isLoaded, switchProject } = useProjectList();
+  const { restoreTimedOut } = useSession();
+  const { isLoaded, unreachable, switchProject, reloadList, whenNotImporting } = useProjectList();
   const { pathname, onTabsRoute, leaveForTabs } = useTabsRoute();
   const [activeTab, setActiveTab] = useState<TabId>('projects');
-  const [cloudModalOpen, setCloudModalOpen] = useState(false);
   // v0.18.0 (DASH26 O14): a tile's Open, or Load Sample, takes focus to the
   // CFD tab's project picker, which reads this once as it mounts. Without it
   // focus fell to <body>: the Projects tab unmounts under the focused button.
@@ -229,20 +207,13 @@ function AppContent({ children }: { children?: ReactNode }) {
     [leaveForTabs]
   );
 
-  const className = mainClass(onTabsRoute, pathname, activeTab);
+  // v0.27.0: the account session lands on Projects, and reads the list again, through these.
+  useEffect(
+    () => registerPage({ reset: () => selectTab('projects'), reloadList, whenNotImporting }),
+    [selectTab, reloadList, whenNotImporting],
+  );
 
-  if (!isLoaded) {
-    return (
-      <Frame
-        activeTab={onTabsRoute ? activeTab : null}
-        onSelectTab={selectTab}
-        onOpenModal={() => {}}
-        accountUnavailable
-        mainClassName={className}
-        body={loadingBody(onTabsRoute, activeTab, children)}
-      />
-    );
-  }
+  const className = mainClass(onTabsRoute, pathname, activeTab);
 
   // Each tab's body under the frame. The heading rows of the CFD tab, Settings
   // and About are rendered here, OUTSIDE the tab's error boundary, so a view
@@ -254,6 +225,9 @@ function AppContent({ children }: { children?: ReactNode }) {
   // tab's per-project key inside the tab, below its project picker
   // (project-dashboard.tsx).
   const tabBody = (): ReactNode => {
+    if (!isLoaded) return insteadOfTab(activeTab, restoreTimedOut ? <RestoringBody /> : LOADING);
+    // Settings and About stay: only what comes from the account goes (project-export-section.tsx has its own words).
+    if (unreachable && (activeTab === 'projects' || activeTab === 'cfd')) return insteadOfTab(activeTab, <UnreachableList />);
     const boundary = (view: ReactNode) => (
       <ErrorBoundary key={activeTab} fallback={<ViewErrorNotice />}>
         {view}
@@ -294,37 +268,41 @@ function AppContent({ children }: { children?: ReactNode }) {
     }
   };
 
+  // One tree in every state (v0.27.0): what the notices hold survives a sign-in
+  // and a sign-out. While the place is not known, or its list not read, only
+  // the body loads (contract §7, "Loading").
   return (
-    <ActiveProjectProvider>
-      <Frame
-        activeTab={onTabsRoute ? activeTab : null}
-        onSelectTab={selectTab}
-        onOpenModal={() => setCloudModalOpen(true)}
-        notices={
-          <>
-            {/* InvitationBanner uses next/navigation hooks (useSearchParams),
-                which need a Suspense boundary in the App Router or `next build`
-                fails. First, since it is claim-critical when present. */}
-            <Suspense fallback={null}>
-              <InvitationBanner />
-            </Suspense>
-            <FirstRunBanner />
-            <LocalStorageWarningBanner />
-            <CloudLoadNoticeBanner />
-          </>
-        }
-        mainClassName={className}
-        body={onTabsRoute ? tabBody() : children}
-        after={
-          <>
-            <CloudStorageModal open={cloudModalOpen} onClose={() => setCloudModalOpen(false)} />
-            {/* Load Sample's words (v0.23.0); visually hidden, no role="status". */}
-            <p className="sr-only" aria-live="polite" aria-atomic="true" data-sample-status="">
-              {sampleStatus}
-            </p>
-          </>
-        }
-      />
-    </ActiveProjectProvider>
+    <Frame
+      activeTab={onTabsRoute ? activeTab : null}
+      onSelectTab={selectTab}
+      notices={
+        <>
+          {/* InvitationBanner uses next/navigation hooks (useSearchParams),
+              which need a Suspense boundary in the App Router or `next build`
+              fails. First, since it is claim-critical when present. */}
+          <Suspense fallback={null}>
+            <InvitationBanner />
+          </Suspense>
+          {isLoaded && <FirstRunBanner />}
+          <SessionEndNotice />
+          <SaveLostNotice />
+          <LocalStorageWarningBanner />
+          <MovedLineNotice />
+          {onTabsRoute && activeTab === 'projects' && <CandidatesNotice />}
+          <CloudLoadNoticeBanner />
+        </>
+      }
+      mainClassName={className}
+      body={onTabsRoute ? tabBody() : children}
+      after={
+        <>
+          {/* Load Sample's words (v0.23.0); visually hidden, no role="status". */}
+          <p className="sr-only" aria-live="polite" aria-atomic="true" data-sample-status="">
+            {sampleStatus}
+          </p>
+          <AccountSurfaces />
+        </>
+      }
+    />
   );
 }

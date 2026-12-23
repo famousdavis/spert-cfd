@@ -1,0 +1,25 @@
+{
+  "release": "v0.18.0",
+  "commit": "19d02b5b139a996ed1cd1a0ba19a653d70479641",
+  "state": "4a-cloud-pending-zero-local",
+  "localStorage": {
+    "spert_tos_accepted_version": "10-26-2026",
+    "spertcfd-active-project": "cloudP01",
+    "spertcfd-storage-mode": "cloud"
+  },
+  "sessionStorage": {},
+  "writers": [
+    "src/lib/consent.ts:18 via src/contexts/auth-context.tsx:130 (consent modal accept)",
+    "src/lib/consent.ts:24 via src/contexts/auth-context.tsx:285 (before the popup)",
+    "src/contexts/auth-context.tsx:227 (Branch A, consent write succeeded)",
+    "src/components/cloud-migration-flow.tsx:85 (no local projects: straight to switchMode('cloud'), no has-uploaded key)",
+    "src/contexts/storage-context.tsx:156 (switchMode('cloud'))",
+    "src/lib/firestore-driver.ts:491 (cloud driver setActiveProjectId('cloudP01'), via src/contexts/project-list-context.tsx:275)"
+  ],
+  "minted": {
+    "cloudP01": "synthetic cloud project id (fixed)"
+  },
+  "notes": [
+    "before v0.19.0 the first local mount seeds a sample project, so zero local projects is reachable only after a cleared upload or with no local mount"
+  ]
+}

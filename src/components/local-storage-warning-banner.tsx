@@ -5,18 +5,18 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useStorage } from '@/contexts/storage-context';
+import { useAuth } from '@/contexts/auth-context';
 import { LS_SUPPRESS_LS_WARNING } from '@/lib/constants';
 
 /**
- * The local-storage caution. Shown on each page load while storage is local,
+ * The local-storage caution. Shown on each page load while signed out,
  * unless the user turned it off. "Got it" hides it until the next page load.
  * v0.17.0: the only permanent off-switch is "Warn me on startup when using
- * local storage" (Settings, and the Cloud Storage window); the inline
+ * local storage" (Settings); the inline
  * "Don't show again" checkbox is gone.
  */
 export function LocalStorageWarningBanner() {
-  const { driver } = useStorage();
+  const { status } = useAuth();
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -26,8 +26,8 @@ export function LocalStorageWarningBanner() {
     }
   }, []);
 
-  // Cloud mode: localStorage warning is irrelevant
-  if (driver.mode === 'cloud') return null;
+  // Only once it is settled that this browser's projects are the ones on the screen (v0.27.0).
+  if (status !== 'signedOut') return null;
   if (!visible) return null;
 
   const handleDismiss = () => setVisible(false);
