@@ -61,6 +61,18 @@ export function client(uid: string): Firestore {
   return db
 }
 
+/** A browser where nobody is signed in: its requests carry no person (v0.28.0, Connect AI). */
+export function signedOutClient(): Firestore {
+  const app = initializeApp({ projectId: PROJECT_ID, apiKey: 'demo-key' }, `emu-${seq++}`)
+  const db = initializeFirestore(app, { localCache: memoryLocalCache() })
+  connectFirestoreEmulator(db, HOST, Number(PORT))
+  open.push(async () => {
+    await terminate(db)
+    await deleteApp(app)
+  })
+  return db
+}
+
 /** Unsubscribes every tracked listener, then closes every client opened since the last call (use in afterEach). */
 export async function closeClients() {
   for (const unsubscribe of listening.splice(0)) unsubscribe()

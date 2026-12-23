@@ -47,7 +47,7 @@ export function ConnectAiEndingBanner() {
           type="button"
           onClick={() => void retry()}
           disabled={retrying}
-          className="rounded-md bg-amber-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-amber-800 disabled:opacity-60"
+          className="rounded-md bg-amber-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-amber-800 dark:bg-amber-700 dark:hover:bg-amber-800 disabled:opacity-60"
         >
           {retrying ? 'Trying…' : 'Try again'}
         </button>
