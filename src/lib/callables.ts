@@ -78,3 +78,16 @@ export async function callResendInvite(
   )({ tokenId });
   return r.data;
 }
+
+// ── Connect AI (v0.28.0). Neither asks who is signed in: a session belongs to a browser. ──
+
+/** A pairing code for this session. ⚠️ Never log or store it. */
+export async function callGeneratePairingCode(input: { sessionId: string }): Promise<{ code: string }> {
+  const r = await httpsCallable<{ sessionId: string }, { code: string }>(requireFunctions(), 'generatePairingCode')(input);
+  return r.data;
+}
+
+/** End a session: the server deletes it, its copy and its codes. One that is already gone is no error. */
+export async function callTeardownAiSession(input: { sessionId: string }): Promise<void> {
+  await httpsCallable<{ sessionId: string }, unknown>(requireFunctions(), 'teardownAiSession')(input);
+}
