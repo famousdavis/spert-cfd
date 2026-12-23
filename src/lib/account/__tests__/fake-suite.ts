@@ -142,12 +142,15 @@ class World {
     this.db = newInstance();
   }
   newTab(): void { this.db = newInstance(); }
-  /** Web Locks, exclusive: one queue for each name, across the tabs; `ifAvailable` answers null for one that is taken. */
+  /** Web Locks, exclusive: one queue for each name, across the tabs; `ifAvailable` answers null for one that is taken; `signal` gives the wait up. */
   locks = new Map<string, Promise<unknown>>();
-  request = <T,>(name: string, a: Step<T> | { ifAvailable?: boolean }, b?: Step<T>): Promise<T> => {
-    const [how, step] = typeof a === 'function' ? [{}, a] : [a, b!];
+  request = <T,>(name: string, a: Step<T> | { ifAvailable?: boolean; signal?: AbortSignal }, b?: Step<T>): Promise<T> => {
+    const [how, step] = typeof a === 'function' ? [{} as { ifAvailable?: boolean; signal?: AbortSignal }, a] : [a, b!];
     if (how.ifAvailable && this.locks.has(name)) return Promise.resolve(step(null));
-    const mine = (this.locks.get(name) ?? Promise.resolve()).catch(() => {}).then(() => step({ name }));
+    const mine = (this.locks.get(name) ?? Promise.resolve()).catch(() => {}).then(() => {
+      if (how.signal?.aborted) throw coded('AbortError'); // given up while it waited
+      return step({ name });
+    });
     this.locks.set(name, mine);
     const over = () => { if (this.locks.get(name) === mine) this.locks.delete(name); };
     mine.then(over, over);

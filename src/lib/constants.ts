@@ -29,6 +29,7 @@ export const APP_ID = 'spert-cfd';
 export const SPERT_SUITE_URL = 'https://spertsuite.com';
 export const TOS_URL = 'https://spertsuite.com/TOS.pdf';
 export const PRIVACY_URL = 'https://spertsuite.com/PRIVACY.pdf';
+export const AI_PRIVACY_URL = 'https://spertsuite.com/ai-privacy';
 export const LICENSE_URL = 'https://github.com/famousdavis/spert-cfd/blob/main/LICENSE';
 
 /** This app's page in the SPERT® Suite Help Center, linked from the end of the

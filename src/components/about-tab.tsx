@@ -6,7 +6,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { APP_VERSION, LICENSE_URL } from "@/lib/constants";
+import { AI_PRIVACY_URL, APP_VERSION, LICENSE_URL } from "@/lib/constants";
 import { STABILITY_NOISE_SIGMAS, STABILITY_TOLERANCE } from "@/lib/calculations";
 import { CopyrightYear } from "@/lib/copyright";
 import { CFD_WORDS } from "@/lib/account/words";
@@ -17,8 +17,9 @@ import { Segments } from "./account/segments";
 // stylesheet v4's `.sf-about`). The page's `h1` "About SPERT® CFD" is the
 // frame's heading row, rendered by AppShell above this; this element is
 // `main`'s next child and carries its own 16 px gap and 672 px measure. Every
-// word is §7's shared words, the approved words in FRAME26-ABOUT-WORDS.md, or
-// (v0.25.0) the Help Center's guide title and description: change none without
+// word is §7's shared words, the approved words in FRAME26-ABOUT-WORDS.md,
+// (v0.25.0) the Help Center's guide title and description, or (v0.28.0)
+// Connect AI's: change none without
 // William's approval. No utility classes: the frame styles
 // the page. Flow metrics is v0.23.0's text word for word, its two figures still
 // computed from the constants the panel uses.
@@ -27,6 +28,8 @@ const tolerancePercent = Math.round(STABILITY_TOLERANCE * 100);
 const REPO_URL = "https://github.com/famousdavis/spert-cfd";
 // This app's Help Center page, compared as a literal by the tests.
 const HELP_URL = "https://spertsuite.com/help/cfd";
+const CONNECT_AI_SETUP_URL = "https://spertsuite.com/help/connect-ai";
+const CONNECT_AI_GUIDE = "/SPERT_CFD_Connect_AI_Guide.pdf";
 
 /**
  * The Guides rows (contract §7 item 5, v0.25.0): one per guide in CFD's Help Center entry
@@ -41,6 +44,12 @@ const GUIDES = [
     title: "Quick Reference Guide",
     description:
       "What CFD is and how it turns your workflow’s daily item counts into a cumulative flow diagram and flow metrics such as WIP, throughput and lead time.",
+  },
+  {
+    href: CONNECT_AI_GUIDE,
+    title: "Connect AI User Guide",
+    description:
+      "How to pair an AI assistant with a project so it can read your daily counts and flow metrics and explain them.",
   },
 ] as const;
 
@@ -149,6 +158,25 @@ export function AboutTab() {
       </section>
 
       <section>
+        <h2>Connect AI</h2>
+        <p>
+          Pair a compatible AI assistant with your project so it can read your
+          daily counts and flow metrics, show you where work is piling up, and
+          explain what the numbers mean. The connection is read-only.
+        </p>
+        <p>
+          To connect, follow the steps for your assistant on the Help
+          Center&apos;s{" "}
+          <NewTab href={CONNECT_AI_SETUP_URL}>Connect AI setup page</NewTab>.
+          The <NewTab href={CONNECT_AI_GUIDE}>Connect AI User Guide</NewTab>{" "}
+          explains what your assistant can do in SPERT{R} CFD. What it reads or
+          changes passes through the SPERT{R} Suite relay, whichever storage
+          you use; the <NewTab href={AI_PRIVACY_URL}>AI Privacy Notice</NewTab>{" "}
+          says what is kept and for how long.
+        </p>
+      </section>
+
+      <section>
         <h2>Guides</h2>
         <ul className="sf-guides" data-sf="guides">
           {GUIDES.map((g) => (
@@ -172,7 +200,7 @@ export function AboutTab() {
 
       <section>
         <h2>Your data and storage</h2>
-        <p><Segments value={aboutUntilSignInText(CFD_WORDS, false)} /></p>
+        <p><Segments value={aboutUntilSignInText(CFD_WORDS, true)} /></p>
         <p><Segments value={aboutWhenSignedInText(CFD_WORDS)} /></p>
       </section>
 
