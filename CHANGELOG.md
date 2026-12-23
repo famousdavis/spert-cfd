@@ -8,6 +8,7 @@ All notable changes to SPERT® CFD are documented here.
 - **The connection is read-only.** The assistant cannot change anything in SPERT® CFD.
 - **It reads one project, the one you connect.** While you are connected, a copy of it is kept on SPERT's relay server, even if you are signed out. Disconnect deletes it. So does signing in or out, and deleting, archiving or leaving the project.
 - The new Connect AI User Guide is on the About page.
+- **When you sign in, SPERT® CFD asks you to accept the new Terms of Service and Privacy Policy, effective December 31, 2026.** If you're already signed in and haven't accepted them, it signs you out the next time you open it, so that you can accept them when you sign in again.
 - If a SPERT® CFD tab has been open since before this release, reload it.
 
 ## v0.27.2 — The CSV import warns you before it changes a count (December 23, 2026)
