@@ -15,6 +15,9 @@ import { sampleLoadedText } from '@/lib/sample-name';
 import { AccountSurfaces } from './account/account-surfaces';
 import { RestoringBody, UnreachableList } from './account/bodies';
 import { CandidatesNotice, MovedLineNotice, SaveLostNotice, SessionEndNotice } from './account/notices';
+import { ConnectAiProvider } from './connect-ai/connect-ai-provider';
+import { ConnectAiEndingBanner, ConnectAiStartNotice } from './connect-ai/connect-ai-notices';
+import { ConnectAiWindows } from './connect-ai/connect-ai-windows';
 import { ErrorBoundary } from './error-boundary';
 import { AppHeader } from './app-header';
 import { TabNavigation, type TabId } from './tab-navigation';
@@ -58,7 +61,9 @@ export function AppShell({ children }: { children?: ReactNode }) {
       <AuthProvider>
         <ProjectListProvider>
           <ActiveProjectProvider>
-            <AppContent>{children}</AppContent>
+            <ConnectAiProvider>
+              <AppContent>{children}</AppContent>
+            </ConnectAiProvider>
           </ActiveProjectProvider>
         </ProjectListProvider>
       </AuthProvider>
@@ -131,7 +136,8 @@ function Frame({ activeTab, onSelectTab, notices, mainClassName, body, after }: 
       {/* The app-wide notices, in the frame's slot directly under the
           navigation: the invitation, the first-run notice, how the last session
           ended, a change that was lost, the local-storage caution, the moved
-          line, the candidates line, the cloud-load caution (v0.27.0, §12). The stylesheet hides the slot when no notice shows. */}
+          line, the candidates line, the cloud-load caution (v0.27.0, §12), and
+          Connect AI's two (v0.28.0). The stylesheet hides the slot when no notice shows. */}
       <div className="sf-col sf-notices" data-sf="notices">
         {notices}
       </div>
@@ -290,6 +296,8 @@ function AppContent({ children }: { children?: ReactNode }) {
           <MovedLineNotice />
           {onTabsRoute && activeTab === 'projects' && <CandidatesNotice />}
           <CloudLoadNoticeBanner />
+          <ConnectAiEndingBanner />
+          <ConnectAiStartNotice />
         </>
       }
       mainClassName={className}
@@ -301,6 +309,7 @@ function AppContent({ children }: { children?: ReactNode }) {
             {sampleStatus}
           </p>
           <AccountSurfaces />
+          <ConnectAiWindows />
         </>
       }
     />

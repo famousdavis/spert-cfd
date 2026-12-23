@@ -39,8 +39,12 @@ export function forgetOwed(uid?: string): void {
  * that cannot be read lets them through: the next load checks again.
  */
 export async function passesTerms(user: User, agreed: boolean, life: Life): Promise<boolean> {
-  // The release before owed a record, and did not say whose: it is the first person checked's.
-  if (readKey(KEYS.tosPending) === '*') noteOwed(user.uid);
+  // The release before owed a record, and did not say whose or for which Terms: it is the first person checked's, and
+  // for the ones accepted here. Accepted before the Terms changed, it is owed no more.
+  if (readKey(KEYS.tosPending) === '*') {
+    if (acceptanceCurrent()) noteOwed(user.uid);
+    else forgetOwed();
+  }
   if (agreed) storeAcceptance();
   const db = currentDb();
   if (agreed || acceptanceCurrent() || owedBy() === user.uid || !db) return true;

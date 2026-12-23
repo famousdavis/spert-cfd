@@ -2,6 +2,13 @@
 
 All notable changes to SPERT® CFD are documented here.
 
+## v0.28.0 — Connect an AI assistant to a project (December 23, 2026)
+
+- **You can now connect an AI assistant to a project.** Press Connect AI, next to Settings, and paste the prompt into an assistant such as Claude, ChatGPT, Copilot or Gemini. It can read the project's workflow, daily counts and metrics, tell you where work is piling up, and explain what the numbers mean.
+- **The connection is read-only.** The assistant cannot change anything in SPERT® CFD.
+- **It reads one project, the one you connect.** While you are connected, a copy of it is kept on SPERT's relay server, even if you are signed out. Disconnect deletes it. So does signing in or out, and deleting, archiving or leaving the project.
+- The new Connect AI User Guide is on the About page.
+
 ## v0.27.2 — The CSV import warns you before it changes a count (December 23, 2026)
 
 - **The CSV import now tells you when it can't read a count as written.** A blank, a negative number, or a number written as "1,234" is stored as something else, and until now nothing said so. The last step lists each one with the number that will be stored.

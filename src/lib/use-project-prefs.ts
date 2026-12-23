@@ -22,6 +22,10 @@ const LOADING: PrefsRead = { status: 'loading' };
 export function useProjectPrefs(): PrefsRead {
   const { driver } = useStorage();
   const subscribe = useCallback((onChange: () => void) => driver.onProjectPrefsChange(onChange), [driver]);
-  const read = useCallback(() => driver.getProjectPrefs(), [driver]);
+  // One object while loading (v0.28.0): the closed gate answers with a new one each time, and React would render for ever.
+  const read = useCallback(() => {
+    const now = driver.getProjectPrefs();
+    return now.status === 'loading' ? LOADING : now;
+  }, [driver]);
   return useSyncExternalStore(subscribe, read, () => LOADING);
 }

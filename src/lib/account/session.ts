@@ -20,6 +20,7 @@ import { LS_ACTIVE_PROJECT } from '@/lib/constants';
 import { createFirestoreDriver } from '@/lib/firestore-driver';
 import { SESSION_KEY, clearPendingInviteToken } from '@/lib/invite-capture';
 import { writeUserProfile } from '@/lib/profile-writes';
+import { endAi } from '@/lib/connect-ai/session';
 import { SETUP_FAILED, signedOutAnnouncement, type Provider } from '@/lib/spert-account';
 import type { StorageDriver } from '@/lib/storage-driver';
 import { pointsAtAccount } from './boot';
@@ -37,6 +38,8 @@ import { CFD_WORDS } from './words';
 const RESTORE_MS = 8_000;
 /** How long a sign-out by choice waits for what is unsent, before it asks. */
 const FLUSH_MS = 5_000;
+/** How long it waits for the server to end a Connect AI session (v0.28.0). It is tried again later. */
+const AI_MS = 3_000;
 
 /** The person shown, with the driver of their session. */
 let settled: { user: User; driver: StorageDriver; settle: Settle | null } | null = null;
@@ -72,6 +75,7 @@ async function settleSignedIn(user: User, provider: Provider | null, life: Life)
     // This browser's projects are on the screen: what is being typed goes to them first.
     await leaveField();
     if (!life.live()) return;
+    void endAi({ unless: `account:${user.uid}` }); // an assistant connected to a project of this browser
     closeGate();
   }
   const db = currentDb();
@@ -169,8 +173,27 @@ async function leaveFirebase(): Promise<void> {
   }
 }
 
+/**
+ * At most 3 s for the server. False: something else ended the session meanwhile, and has done the rest.
+ *
+ * With an account settled the window is open and busy for as long: the question's buttons are gone, and nothing can be
+ * changed that this sign-out would lose. With none ("Continue without signing in" before the Terms were answered)
+ * there is neither, so nothing is shown; but the sign-in under way is over now, or it could still settle in the wait.
+ */
+async function waitForAi(ending: Promise<void>): Promise<boolean> {
+  const shown = settled !== null;
+  const life = shown ? currentLife() : nextLife();
+  if (shown) patchSession({ signingOut: true, question: null, dialogOpen: true });
+  await within(life, ending, AI_MS).catch(() => {});
+  return life.live() && (shown || getSession().status === 'restoring');
+}
+
 async function endByChoice(how: 'keep' | 'anyway', keepInvite: boolean): Promise<void> {
+  // ⚠️ Before the wait: an ending that comes during it leaves the invitation, for the next person here to meet.
   if (!keepInvite) clearPendingInviteToken();
+  // The assistant's connection next, while the account's session is still whole (v0.28.0). Without one, no wait.
+  const ending = endAi();
+  if (ending && !(await waitForAi(ending))) return;
   const { refused } = endSession(how, 'browser');
   patchSession({
     dialogOpen: false,
@@ -193,6 +216,7 @@ async function onNobody(): Promise<void> {
   const life = currentLife();
   await leaveField();
   if (!life.live()) return; // a sign-out by choice ended it meanwhile
+  void endAi({ unless: 'browser', callOnly: true });
   const { kept, others, refused } = endSession('keep', 'browser');
   patchSession({ notice: { kind: 'elsewhere', kept, lost: others || refused } });
 }
@@ -209,6 +233,7 @@ async function onPerson(user: User, provider: Provider | null): Promise<void> {
     await leaveField();
     if (life.live()) {
       clearPendingInviteToken();
+      void endAi({ unless: `account:${user.uid}`, callOnly: true });
       endSession('keep', 'person');
     }
   }
@@ -221,6 +246,7 @@ async function onPerson(user: User, provider: Provider | null): Promise<void> {
   if (!life.live()) return;
   await leaveField();
   if (!life.live()) return;
+  void endAi({ callOnly: true });
   const { others, refused } = endSession('keep', 'browser');
   patchSession({ notice: { kind: 'terms', kept: false, lost: others || refused } });
   await leaveFirebase();
