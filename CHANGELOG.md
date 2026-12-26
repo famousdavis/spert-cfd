@@ -2,7 +2,7 @@
 
 All notable changes to SPERT® CFD are documented here.
 
-## v0.28.0 — Connect an AI assistant to a project (December 23, 2026)
+## v0.28.0 — Connect an AI assistant to a project (December 26, 2026)
 
 - **You can now connect an AI assistant to a project.** Press Connect AI, next to Settings, and paste the prompt into an assistant such as Claude, ChatGPT, Copilot or Gemini. It can read the project's workflow, daily counts and metrics, tell you where work is piling up, and explain what the numbers mean.
 - **The connection is read-only.** The assistant cannot change anything in SPERT® CFD.
