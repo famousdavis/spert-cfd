@@ -262,11 +262,16 @@ describe('the Terms', () => {
     expect([page.getSession().status, page.getSession().notice?.kind]).toEqual([status, notice]);
   });
 
-  it('an account that cannot be reached lets the person through', async () => {
+  it.each([['no acceptance', null], ['an acceptance of another version', OUTDATED]])('an account that cannot be read lets the person through and records nothing, here or there: with %s', async (_what, stored) => {
     localStorage.setItem(HINT, '1');
+    if (stored) localStorage.setItem(ACCEPTED, stored);
     world().currentUser = person('u1');
-    world().fails = (what) => (what === 'get users/u1' ? 'unavailable' : undefined);
+    let reads = 0; // only the check's read fails: a record written after it would arrive
+    world().fails = (what) => (what === 'get users/u1' && ++reads === 1 ? 'unavailable' : undefined);
     expect((await loadPage()).getSession().status).toBe('signedIn');
+    expect(reads).toBe(1);
+    expect(localStorage.getItem(ACCEPTED)).toBe(stored);
+    expect(world().docs.has('users/u1')).toBe(false);
   });
 
   it('a record the release before still owed belongs to the first person checked, and to nobody after', async () => {
