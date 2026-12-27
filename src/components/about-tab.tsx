@@ -140,9 +140,10 @@ export function AboutTab() {
         <p>
           Both times assume a steady flow. When work starts more than{" "}
           {tolerancePercent}% faster or slower than it finishes, the panel
-          warns that cycle time will understate or overstate how long new
-          work takes; when requests arrive more than {tolerancePercent}%
-          faster or slower than they finish, it warns the same of lead time.
+          warns that, if this continues, cycle time will understate or
+          overstate how long new work takes; when requests arrive more than{" "}
+          {tolerancePercent}% faster or slower than they finish, it warns the
+          same of lead time.
           Because a few items either way is a large share of a small count,
           it also waits until the gap between the items that started (or
           arrived) and those that finished is more than{" "}

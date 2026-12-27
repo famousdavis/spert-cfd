@@ -5,7 +5,7 @@
 
 // What the metrics panel draws, to the character (v0.28.0). The snapshots were written by v0.27.2's panel, before its
 // display rule moved to `lib/metrics-display.ts`, so that an assistant reads the same words. They change only when the
-// panel is meant to.
+// panel is meant to: v0.28.1 put "If this continues" into the four steady-flow warnings, and nothing else moved.
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { METRICS_CASES } from '@/lib/__tests__/metrics-cases';
