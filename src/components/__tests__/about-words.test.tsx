@@ -45,15 +45,23 @@ const EXPECTED: [string, string[]][] = [
     'Both times assume a steady flow. When work starts more than 20% faster or slower than it finishes, the panel warns that cycle time will understate or overstate how long new work takes; when requests arrive more than 20% faster or slower than they finish, it warns the same of lead time. Because a few items either way is a large share of a small count, it also waits until the gap between the items that started (or arrived) and those that finished is more than 2 × the square root of their sum, wider than chance alone usually explains. If a Done count goes down, the panel warns you of that instead.',
     'Metrics can be filtered by time period: all data, or the last 7, 14, 30 or 90 days. A project imported with another period, such as a custom date range, keeps it, and the panel names it.',
   ]],
+  // v0.28.0: CFD's own sentences, then contract §7's shared paragraph.
+  ['Connect AI', [
+    'Pair a compatible AI assistant with your project so it can read your daily counts and flow metrics, show you where work is piling up, and explain what the numbers mean. The connection is read-only.',
+    "To connect, follow the steps for your assistant on the Help Center's Connect AI setup page ↗. The Connect AI User Guide ↗ explains what your assistant can do in SPERT® CFD. What it reads or changes passes through the SPERT® Suite relay, whichever storage you use; the AI Privacy Notice ↗ says what is kept and for how long.",
+  ]],
   // v0.25.0: the guide row (its title, the Help Center's description verbatim, its open link), then More help.
   ['Guides', [
     'Quick Reference Guide',
     'What CFD is and how it turns your workflow’s daily item counts into a cumulative flow diagram and flow metrics such as WIP, throughput and lead time.',
     'Open PDF ↗',
+    'Connect AI User Guide',
+    'How to pair an AI assistant with a project so it can read your daily counts and flow metrics and explain them.',
+    'Open PDF ↗',
     'More help in the Help Center ↗',
   ]],
   ['Your data and storage', [
-    "Until you sign in, SPERT® CFD keeps your projects in this browser, on this device, and sends them to no server. Clearing this site's data deletes them, so export a backup from time to time.",
+    "Until you sign in, SPERT® CFD keeps your projects in this browser, on this device, and sends them to no server except through Connect AI, while an assistant is connected. Clearing this site's data deletes them, so export a backup from time to time.",
     "When you sign in, with Google or with a Microsoft work or school account, SPERT® CFD shows and saves the projects in your account in Google Firebase, over encrypted (HTTPS) connections, and you can open them on any device and share them with other people. The projects already in this browser stay here until you move them into your account, and signing out shows them. Your account's projects need a connection. Export a backup before you lose access to a work or school account.",
   ]],
   ['Version and license', [
@@ -65,13 +73,13 @@ const EXPECTED: [string, string[]][] = [
   ]],
 ];
 
-describe('the About page’s words (v0.24.0; Guides v0.25.0)', () => {
+describe('the About page’s words (v0.24.0; Guides v0.25.0; Connect AI v0.28.0)', () => {
   it('no longer says SPERT® CFD has no guide (v0.25.0)', () => {
     const { container } = render(<AboutTab />);
     expect(container.textContent).not.toContain('has no downloadable guide');
   });
 
-  it('has the six sections, in §7’s order, each with exactly its approved words', () => {
+  it('has the seven sections, in §7’s order, each with exactly its approved words', () => {
     const { container } = render(<AboutTab />);
     const got = [...container.querySelectorAll('.sf-about > section')].map((s): [string, string[]] => [
       text(s.querySelector(':scope > h2')!),

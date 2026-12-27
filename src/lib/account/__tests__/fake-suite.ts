@@ -18,7 +18,8 @@
  *  - writes of one page land in order;
  *  - a listener is told the server's state once, when it is online, and again when that state changes (`tell()`);
  *    refused, it is told so and hears no more; ended with its instance. It says nothing from the cache, which is what
- *    the driver leaves out.
+ *    the driver leaves out;
+ *  - a Connect AI session (v0.28.0) holds the server's own times, and `refuses` can say what the rules would of a write.
  *
  * Its state outlives `vi.resetModules()`, which is how a test loads the page again.
  */
@@ -32,7 +33,9 @@ export const coded = (code: string) => Object.assign(new Error(code), { code });
 
 interface Instance { app: object; dead: boolean; gone: boolean; out: Set<object>; reads: Set<(err: unknown) => void> }
 interface Ref { db: Instance; path: string }
-interface Write { db: Instance; path: string; land(): void; resolve(): void; reject(err: unknown): void }
+/** What a write asks for, for `refuses`. */
+export interface Asked { how: 'set' | 'update' | 'delete'; path: string; data: Raw }
+interface Write { db: Instance; path: string; asked?: Asked; land(): void; resolve(): void; reject(err: unknown): void }
 type Step<T> = (lock: { name: string } | null) => T | Promise<T>;
 type AuthListener = (user: User | null) => void;
 /** `now` is what the server would tell it, or throws the refusal; `heard` is what it was told last. */
@@ -47,8 +50,10 @@ class World {
   /** Every write that landed, and every instance ended, in order. */
   log: string[] = [];
   online = true;
-  /** A write (`set users/u1`) or a read (`get users/u1`) this returns a code for fails with it. */
+  /** A write (`set users/u1`) or a read (`get users/u1`) this returns a code for fails with it; a listener (`listen list`) hears nothing. */
   fails: (what: string) => string | undefined = () => undefined;
+  /** The rules' answer to a write as it lands: a code refuses it. */
+  refuses: (asked: Asked) => string | undefined = () => undefined;
   /** A write or read this returns true for waits for `release()`, and so does what a listener of it would hear. */
   holds: (what: string) => boolean = () => false;
   waiting: Array<{ what: string; go(): void }> = [];
@@ -86,7 +91,7 @@ class World {
     if (!this.online) return;
     for (const l of [...this.listeners]) {
       if (l.db.dead || l.db.gone) { this.listeners.delete(l); continue; }
-      if (this.holds(l.what)) continue;
+      if (this.holds(l.what) || this.fails(`listen ${l.what}`)) continue;
       let snap: unknown;
       try {
         snap = l.now();
@@ -110,7 +115,7 @@ class World {
         return;
       }
       this.writes.shift();
-      const code = this.fails(what);
+      const code = this.fails(what) ?? (next.asked && this.refuses(next.asked));
       if (code) next.reject(coded(code));
       else {
         next.land();
@@ -137,12 +142,15 @@ class World {
     this.db = newInstance();
   }
   newTab(): void { this.db = newInstance(); }
-  /** Web Locks, exclusive: one queue for each name, across the tabs; `ifAvailable` answers null for one that is taken. */
+  /** Web Locks, exclusive: one queue for each name, across the tabs; `ifAvailable` answers null for one that is taken; `signal` gives the wait up. */
   locks = new Map<string, Promise<unknown>>();
-  request = <T,>(name: string, a: Step<T> | { ifAvailable?: boolean }, b?: Step<T>): Promise<T> => {
-    const [how, step] = typeof a === 'function' ? [{}, a] : [a, b!];
+  request = <T,>(name: string, a: Step<T> | { ifAvailable?: boolean; signal?: AbortSignal }, b?: Step<T>): Promise<T> => {
+    const [how, step] = typeof a === 'function' ? [{} as { ifAvailable?: boolean; signal?: AbortSignal }, a] : [a, b!];
     if (how.ifAvailable && this.locks.has(name)) return Promise.resolve(step(null));
-    const mine = (this.locks.get(name) ?? Promise.resolve()).catch(() => {}).then(() => step({ name }));
+    const mine = (this.locks.get(name) ?? Promise.resolve()).catch(() => {}).then(() => {
+      if (how.signal?.aborted) throw coded('AbortError'); // given up while it waited
+      return step({ name });
+    });
     this.locks.set(name, mine);
     const over = () => { if (this.locks.get(name) === mine) this.locks.delete(name); };
     mine.then(over, over);
@@ -191,11 +199,21 @@ function put(target: Raw, [first, ...rest]: string[], value: unknown): void {
 }
 const at = (data: Raw, parts: string[]): unknown => parts.reduce<Raw | undefined>((d, k) => d?.[k], data);
 
+const AI_SESSIONS = 'anonymous_sessions/';
+const asTime = (ms: number, nanoseconds = (ms % 1000) * 1e6) => ({ seconds: Math.floor(ms / 1000), nanoseconds });
+/** Each stamp is another time, as on the server. */
+let stamps = 0;
+/** The document as the server keeps it: its own time for `serverTimestamp()`, and a time for a Date. */
+const stored = (path: string, data: Raw): Raw => (!path.startsWith(AI_SESSIONS) ? data : Object.fromEntries(Object.entries(data).map(([k, v]) =>
+  [k, v === 'server time' ? asTime(Date.now(), ++stamps) : v instanceof Date ? asTime(v.getTime()) : v])));
+const withDates = (data: Raw | undefined): Raw | undefined => data && Object.fromEntries(Object.entries(data).map(([k, v]) =>
+  [k, typeof v?.nanoseconds === 'number' ? { ...v, toDate: () => new Date(v.seconds * 1000 + v.nanoseconds / 1e6) } : v]));
+
 function snapOf(path: string) {
   const data = world().docs.get(path);
   const id = path.split('/').at(-1)!;
   return {
-    id, exists: () => data !== undefined, data: () => clone(data),
+    id, exists: () => data !== undefined, data: () => (path.startsWith(AI_SESSIONS) ? withDates(clone(data)) : clone(data)),
     metadata: { hasPendingWrites: world().unconfirmed.has(id), fromCache: false },
   };
 }
@@ -244,14 +262,14 @@ function onSnapshot({ db, path }: Ref, ...rest: unknown[]): () => void {
   return () => { world().listeners.delete(listener); };
 }
 
-function write({ db, path }: Ref, land: () => void, commit = false): Promise<void> {
+function write({ db, path }: Ref, land: () => void, commit = false, asked?: Asked): Promise<void> {
   alive(db);
   return new Promise<void>((resolve, reject) => {
     if (db.gone) return;
     const mark = {};
     if (commit) db.out.add(mark);
     const answered = (then: () => void) => () => { db.out.delete(mark); then(); };
-    world().writes.push({ db, path, land, resolve: answered(resolve), reject: (err) => answered(() => reject(err))() });
+    world().writes.push({ db, path, asked, land, resolve: answered(resolve), reject: (err) => answered(() => reject(err))() });
     queueMicrotask(() => world().pump());
   });
 }
@@ -262,9 +280,14 @@ const setDoc = vi.fn((ref: Ref, data: Raw, how: { merge?: boolean; mergeFields?:
     const parts = typeof f === 'string' ? [f] : f.parts;
     put(target, parts, at(data, parts));
   }
-  else for (const [k, v] of Object.entries(data)) put(target, [k], v);
+  else for (const [k, v] of Object.entries(stored(ref.path, data))) put(target, [k], v);
   world().docs.set(ref.path, target);
-}));
+}, false, { how: 'set', path: ref.path, data }));
+
+/** Of top-level fields. The rules refuse one of a document that is not there. */
+const updateDoc = vi.fn((ref: Ref, data: Raw) => write(ref, () => {
+  world().docs.set(ref.path, { ...world().docs.get(ref.path), ...clone(stored(ref.path, data)) });
+}, false, { how: 'update', path: ref.path, data }));
 
 async function runTransaction(db: Instance, fn: (tx: unknown) => Promise<unknown>): Promise<unknown> {
   alive(db);
@@ -301,7 +324,8 @@ const theFirestore = {
   getDocs: () => { throw new Error('a list is read from the server only'); },
   getDocsFromServer: readList,
   setDoc,
-  deleteDoc: (ref: Ref) => write(ref, () => { world().docs.delete(ref.path); }),
+  updateDoc,
+  deleteDoc: (ref: Ref) => write(ref, () => { world().docs.delete(ref.path); }, false, { how: 'delete', path: ref.path, data: {} }),
   deleteField: () => DELETE,
   arrayUnion: (...union: unknown[]) => ({ union }),
   arrayRemove: () => { throw new Error('not in this fake'); },
@@ -339,12 +363,12 @@ export const firestore = sdk.firestore;
 export const authModule = sdk.auth;
 
 /** `@/lib/firebase`. */
-export const firebaseLib = () => ({
+export const firebaseLib = (functions: object | null = null) => ({
   isFirebaseConfigured: true,
   auth: { get currentUser() { return world().currentUser; }, authStateReady: () => world().authReady },
   /** A module mock outlives `vi.resetModules()`: read at each load. */
   get db() { return world().db; },
   googleProvider: { id: 'google' },
   microsoftProvider: { id: 'microsoft' },
-  functions: null,
+  functions,
 });

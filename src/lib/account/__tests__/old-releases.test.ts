@@ -71,7 +71,7 @@ describe.each(fixtures.map((f) => [`${f.release} ${f.state}`, f] as const))('%s'
 
   it('somebody is signed in: neither place shows before auth answers, then the account’s, and nothing here changes', async () => {
     install(f);
-    world().docs.set('users/u1', { tosVersion: '10-26-2026' });
+    world().docs.set('users/u1', { tosVersion: '12-31-2026' });
     world().currentUser = person('u1');
     const hint = 'spert_tos_accepted_version' in f.localStorage || f.localStorage['spert_tos_write_pending'] === 'true';
     const page = await loadPage();
@@ -95,7 +95,7 @@ describe('a copy "Keep Local Copy" made', () => {
     const copy = JSON.parse(localStorage.getItem('cfd-lab-project-cloudP01')!) as Project & Raw;
     const { id: _id, ...stored } = copy;
     world().docs.set('spertcfd_projects/cloudP01', stored);
-    world().docs.set('users/uidEditor02', { tosVersion: '10-26-2026' });
+    world().docs.set('users/uidEditor02', { tosVersion: '12-31-2026' });
     const out = await loadPage();
     expect(out.names()).toContain(copy.name);
     world().currentUser = person('uidEditor02');
@@ -117,7 +117,7 @@ describe('projects an earlier release uploaded, and left here', () => {
       const { id: _id, ...work } = local.find((p) => p.name === name)!;
       world().docs.set(`spertcfd_projects/${cloudId}`, { ...work, owner: 'uidEditor02', members: { uidEditor02: 'owner' }, _changeLog: changeLog });
     }
-    world().docs.set('users/uidEditor02', { tosVersion: '10-26-2026' });
+    world().docs.set('users/uidEditor02', { tosVersion: '12-31-2026' });
     world().currentUser = person('uidEditor02');
     const page = await loadPage();
     expect(page.names().sort()).toEqual(f.upload!.map((u) => u.name).sort());
@@ -140,7 +140,7 @@ describe('what this app cannot read, or never listed', () => {
     };
     for (const [k, v] of Object.entries(planted)) localStorage.setItem(k, v);
     localStorage.setItem('cfd-lab', JSON.stringify({ ...good, projectIds: [...good.projectIds, 'badjson', 'badshape'] }));
-    world().docs.set('users/u1', { tosVersion: '10-26-2026' });
+    world().docs.set('users/u1', { tosVersion: '12-31-2026' });
     const signedOut = await loadPage();
     expect(signedOut.names()).toEqual(names(f));
     world().currentUser = person('u1');

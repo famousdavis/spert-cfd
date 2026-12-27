@@ -37,17 +37,18 @@ describe('the footer (FRAME26)', () => {
     for (const line of col.children) expect(line.getAttribute('class')).toBeNull();
   });
 
-  it('keeps its wording and its five links, in order', () => {
+  it('keeps its wording and its six links, in order', () => {
     const { container } = render(<Footer />);
     const links = [...container.querySelectorAll('a')].map((a) => a.textContent!.trim());
-    expect(links).toEqual([expect.stringMatching(/^Version \d+\.\d+\.\d+$/), 'SPERT® Suite', 'Terms of Service', 'Privacy Policy', 'License']);
+    expect(links).toEqual([expect.stringMatching(/^Version \d+\.\d+\.\d+$/), 'SPERT® Suite', 'Terms of Service', 'Privacy Policy', 'AI Privacy Notice', 'License']);
+    expect([...container.querySelectorAll('a')].find((a) => a.textContent === 'AI Privacy Notice')!.href).toBe('https://spertsuite.com/ai-privacy');
     expect(container.textContent).toMatch(/© \d{4} William W\. Davis, MSPM, PMP \| Version .* \| Licensed under GNU GPL v3/);
   });
 
   it('no link carries a colour, a hover, a decoration class or an inline style: the frame colours them', () => {
     const { container } = render(<Footer />);
     const links = [...container.querySelectorAll('a')];
-    expect(links.length, 'must-find: the links').toBe(5);
+    expect(links.length, 'must-find: the links').toBe(6);
     for (const a of links) {
       expect(a.getAttribute('class'), a.textContent!).toBeNull();
       expect(a.getAttribute('style'), a.textContent!).toBeNull();

@@ -97,6 +97,15 @@ describe('signing in from the dialog [T1]', () => {
     expect(within(dialog()).getByText(/This browser has 1 project that isn't in your account\./)).toBeTruthy();
   });
 
+  it.each([['10-26-2026', true], ['12-31-2026', false]])('the Terms of %s, accepted in another tab meanwhile: asked again is %s', async (version, asked) => {
+    await loadApp(); // with nobody signed in, a page load forgets a stored acceptance
+    localStorage.setItem('spert_tos_accepted_version', version);
+    await click('Sign in');
+    await click('Sign in with Google');
+    expect(screen.queryByRole('checkbox', { name: /I have read/ }) !== null).toBe(asked);
+    expect(authModule.signInWithPopup).toHaveBeenCalledTimes(asked ? 0 : 1);
+  });
+
   it('gives way to the offer when there is one that is their own', async () => {
     await loadApp();
     await click('Load Sample');

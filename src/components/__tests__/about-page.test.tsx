@@ -49,10 +49,10 @@ describe('the About page (v0.24.0)', () => {
     expect(document.querySelector('h1')!.innerHTML).toBe('About SPERT<span class="sf-mark">®</span> CFD');
   });
 
-  it('has §7’s six section headings in order; How it works is a numbered list of five; no tagline', () => {
+  it('has §7’s seven section headings in order; How it works is a numbered list of five; no tagline', () => {
     const { main, about } = openAbout();
     expect([...about.querySelectorAll(':scope > section > h2')].map((h) => h.textContent)).toEqual([
-      'What is SPERT® CFD?', 'How it works', 'Flow metrics', 'Guides', 'Your data and storage', 'Version and license',
+      'What is SPERT® CFD?', 'How it works', 'Flow metrics', 'Connect AI', 'Guides', 'Your data and storage', 'Version and license',
     ]);
     const how = about.querySelectorAll(':scope > section')[1];
     expect([how.querySelectorAll(':scope > ol > li').length, how.querySelectorAll('ul').length]).toEqual([5, 0]);
@@ -60,14 +60,14 @@ describe('the About page (v0.24.0)', () => {
     expect(about.querySelector(':scope > section:last-child')!.getAttribute('data-sf')).toBe('about-legal');
   });
 
-  it('Guides (v0.25.0): one row, the Quick Reference Guide, opening its PDF from this origin in a new tab (contract §7 item 5)', () => {
+  it('Guides (v0.25.0; Connect AI v0.28.0): two rows, each opening its PDF from this origin in a new tab (contract §7 item 5)', () => {
     const { about } = openAbout();
-    const guides = about.querySelectorAll(':scope > section')[3];
+    const guides = about.querySelectorAll(':scope > section')[4];
     expect(guides.querySelector(':scope > h2')!.textContent).toBe('Guides');
     const list = guides.querySelector(':scope > ul.sf-guides')!;
     expect(list.getAttribute('data-sf')).toBe('guides');
     const rows = [...list.children];
-    expect(rows.map((r) => `${r.tagName}.${r.className}`)).toEqual(['LI.sf-guide']);
+    expect(rows.map((r) => `${r.tagName}.${r.className}`)).toEqual(['LI.sf-guide', 'LI.sf-guide']);
     const row = rows[0];
     expect(row.querySelector(':scope > .sf-guide-body > h3.sf-guide-title')!.textContent).toBe('Quick Reference Guide');
     expect(row.querySelector(':scope > .sf-guide-body > p.sf-guide-text')!.textContent).toBe(
@@ -84,6 +84,11 @@ describe('the About page (v0.24.0)', () => {
     const seen = open.cloneNode(true) as Element;
     seen.querySelectorAll('.sf-sr').forEach((s) => s.remove());
     expect(seen.textContent!.replace(/\s+/g, ' ').trim()).toBe('Open PDF ↗');
+    const second = rows[1].querySelector(':scope > a.sf-guide-open')!;
+    expect(rows[1].querySelector('h3')!.textContent).toBe('Connect AI User Guide');
+    expect([second.getAttribute('href'), second.querySelector('.sf-sr')!.textContent]).toEqual([
+      '/SPERT_CFD_Connect_AI_Guide.pdf', ' (Connect AI User Guide, opens in a new tab)',
+    ]);
     // Then the shared More help line, right after the list; and no no-guide line beside a list.
     expect(guides.querySelector(':scope > ul.sf-guides + p > a')!.getAttribute('href')).toBe('https://spertsuite.com/help/cfd');
     expect([...guides.children].map((c) => c.tagName)).toEqual(['H2', 'UL', 'P']);
@@ -117,7 +122,7 @@ describe('the About page (v0.24.0)', () => {
       const span = n.parentElement!;
       marks.push(`${t}|${span.className}|${span.childNodes.length}`);
     }
-    expect(marks.length).toBe(11); // h1 1, What is 2, data 2 (v0.27.0: both paragraphs name the app), © 1, trademarks 5 (v0.25.0: the no-guide line and its ® went)
+    expect(marks.length).toBe(13); // h1 1, What is 2, Connect AI 2 (v0.28.0), data 2 (v0.27.0: both paragraphs name the app), © 1, trademarks 5 (v0.25.0: the no-guide line and its ® went)
     expect(new Set(marks)).toEqual(new Set(['®|sf-mark|1', '®|sf-mark sf-mark--inline|1', '™|sf-mark sf-mark--tm|1']));
   });
 
@@ -126,7 +131,11 @@ describe('the About page (v0.24.0)', () => {
     const links = [...about.querySelectorAll('a')].map((a) => [a.getAttribute('href'), a.getAttribute('target'), a.getAttribute('rel'), a.querySelector('.sf-sr')?.textContent ?? null, a.querySelector('[aria-hidden="true"]')?.textContent ?? null]);
     const NT = ' (opens in a new tab)';
     expect(links).toEqual([
+      ['https://spertsuite.com/help/connect-ai', '_blank', 'noopener noreferrer', NT, ' ↗'],
+      ['/SPERT_CFD_Connect_AI_Guide.pdf', '_blank', 'noopener noreferrer', NT, ' ↗'],
+      ['https://spertsuite.com/ai-privacy', '_blank', 'noopener noreferrer', NT, ' ↗'],
       ['/SPERT_CFD_Quick_Reference_Guide.pdf', '_blank', 'noopener noreferrer', ' (Quick Reference Guide, opens in a new tab)', ' ↗'],
+      ['/SPERT_CFD_Connect_AI_Guide.pdf', '_blank', 'noopener noreferrer', ' (Connect AI User Guide, opens in a new tab)', ' ↗'],
       ['https://spertsuite.com/help/cfd', '_blank', 'noopener noreferrer', NT, ' ↗'],
       ['/changelog', null, null, null, null],
       ['https://github.com/famousdavis/spert-cfd', '_blank', 'noopener noreferrer', NT, ' ↗'],

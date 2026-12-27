@@ -37,6 +37,7 @@ src/
 │   ├── app-shell.tsx             # The frame (v0.22.0): provider wiring + tab state + the framed loading states + skip link, header, nav, notices slot, main, footer + the account's dialogs; held by the root layout
 │   ├── app-header.tsx            # The frame's brand row (v0.22.0): the brand link (favicons + gradient title, see Dark Mode) + tagline (APP_DESCRIPTION) + theme button + the account chip (`.sf-chip`)
 │   ├── heading-row.tsx           # HeadingRow: the frame's heading row, the page's one h1 (+ toolbar) (v0.22.0)
+│   ├── connect-ai/               # Connect AI's button, windows and notices, and ConnectAiProvider, which feeds the session (v0.28.0)
 │   ├── account/                  # The account's surfaces (v0.27.0): their words come from lib/spert-account.ts
 │   │   ├── account-chip.tsx      # The header's chip: restoring, signed out, signed in
 │   │   ├── account-dialog.tsx    # What the chip opens: signing in, or the person, "Review…", signing out and its question
@@ -123,6 +124,16 @@ src/
 │   │   ├── offer.ts · move.ts    # The move's dialog, and moving one item
 │   │   ├── holds.ts              # Unsent work kept at a close or a sign-out
 │   │   └── words.ts              # This app's names for the shared words, and its own lines
+│   ├── connect-ai/               # Connect AI, outside React (v0.28.0; see Connect AI)
+│   │   ├── session.ts            # The one owner of the session: starting, taking up, ending
+│   │   ├── run.ts                # What the tab that runs it does: the copy, the heartbeat, the news
+│   │   ├── store.ts              # What the page shows of it
+│   │   ├── record.ts · ending.ts · lock.ts  # This browser's `spertcfd-ai-` keys; ending on the server, and retries; one tab
+│   │   ├── server.ts             # Every read and write of it on the server
+│   │   ├── copy.ts · copy-size.ts  # The copy an assistant reads; its size by Firestore's formula
+│   │   ├── paired-project.ts     # The paired project as this page has it
+│   │   └── words.ts              # The prompt, and the sentences that depend on something
+│   ├── metrics-display.ts        # What the metrics panel shows, for the panel and for the copy (v0.28.0)
 │   ├── cloud-load-guards.ts      # Shape checks on project documents read from the cloud (v0.16.4)
 │   ├── cloud-load-notices.ts     # Projects in which a cloud-load check set something aside (v0.16.4)
 │   ├── firestore-helpers.ts      # Collection constants, stripUndefined, appendChangeLogEntry
@@ -209,7 +220,7 @@ MetricsPeriod (discriminated union, uses `kind` not `type`)
 
 ## Storage Architecture
 
-**Abstraction layer (v0.6.0) + cloud backend (v0.7.0):** All persistence goes through the `StorageDriver` interface, which the account session chooses: this browser's driver signed out, the account's signed in. Contexts and components call `useStorage()` — no direct `storage.ts` imports outside the driver and `lib/account/`.
+**Abstraction layer (v0.6.0) + cloud backend (v0.7.0):** All persistence goes through the `StorageDriver` interface, which the account session chooses: this browser's driver signed out, the account's signed in. Contexts and components call `useStorage()` — no direct `storage.ts` imports outside the driver, `lib/account/` and `lib/connect-ai/`.
 
 **There is no storage mode (v0.27.0).** Signed out, the page shows this browser's projects; signed in, the account's. Neither a sign-in nor a sign-out changes, copies or deletes a project, but for finishing a move already begun (`finishEarlier` in `account/move.ts`). `driver.mode` is only the name of a driver's kind.
 
@@ -301,6 +312,8 @@ Two-tier legal consent model:
 
 1. **Browsewrap** — Persistent footer links to ToS and Privacy Policy on all pages. No action required from users.
 2. **Clickwrap** — The Terms dialog, shown before the sign-in window opens unless this browser holds a current acceptance. Requires checkbox agreement.
+
+Connect AI's consent dialog (v0.28.0) says that pressing Connect agrees to the Terms of Service, and links to them. It needs no sign-in, so this can be the only time a person is asked. Nothing is recorded.
 
 ### Account session (v0.27.0)
 
@@ -407,6 +420,40 @@ same element. The live conformance check is `frame-check` (`spert-suite-docs/too
 - **Not framed:** the app-wide crash screen (the outer `ErrorBoundary`), which catches a failure of the frame itself
   (contract §7). Since v0.23.0 it is on the page ground (`#ffffff` / `#101828`) in the frame's heading and muted text
   colours, with the suite's one wording and a Reload button.
+
+## Connect AI (v0.28.0)
+
+A person can pair an AI assistant with one project. The app writes a copy of that project to the SPERT® Suite's relay
+(`anonymous_sessions/{id}` and its `snapshot/current`), and the assistant reads the copy there. Nothing comes back: the
+session is created with `consentWrite: false`, which the rules let no browser change. It needs no sign-in.
+
+**The copy** (`copy.ts`) is built field by field, never spread, so nothing reaches it that the format does not name.
+- The project's own id never leaves the app: the copy carries a random one made for the session (`openProductId`), and states are `s1`, `s2` and so on. `openProductId` is written once, at the create, and never in an update: the connection stays with the project it was made for.
+- The metrics are what the panel shows, word for word: both draw from `metrics-display.ts`. They are worked out from the whole project.
+- A row the format cannot hold (a date that does not exist, an earlier row of a repeated date, a count that is not a whole number of 0 or more) is left out, and every period's warnings say how many. So are states past the first 100.
+- At most 5,000 rows and 700,000 bytes, by Firestore's own formula (`copy-size.ts`; checked to the byte in the emulator tier). The oldest rows go first, and `truncatedBefore` says from when the copy begins.
+- While the paired project is not the open one, the copy only names it.
+
+**The session** lives outside React, as the account's does, because it has to act in the middle of a sign-out.
+- **One tab runs it,** under the Web Lock `spertcfd-ai`, held from before the create until the end. The other tabs follow the record (`spertcfd-ai-session`), show the same button, and wait for the lock; the one that gets it takes the session up. Without Web Locks a session can start, but the next page load ends it.
+- **The page feeds it:** `ConnectAiProvider` tells it the place, the list, the archive marks and the open project at each change. For a project of this browser it reads storage itself, because a tab does not otherwise hear of another tab's edit.
+- **A start** has 10 s. Then it is stopped for good, as by Cancel: the lock is let go, the page says that it did not work, and a session that the server still makes is ended when the answer comes. No copy is ever sent for it.
+- **Sending:** 2 s after the last change, at once when the project is opened or left, one at a time, and once a day all the same. Before each send it looks whether the record and the person are still the ones it was made for. A failed send is tried again after 2, 5, 15 and then every 60 s. The heartbeat goes every 30 s and when the tab becomes visible.
+- **After a reload** it goes on only when the server has the same session (its `createdAt`), the place and the person are the same, and the project is there and not archived. Anything else ends it on the server. What is not known yet, or could not be read, proves nothing: it waits.
+
+**Endings:** Disconnect, in any tab; a sign-in; every ending of the account's session; the project deleted, archived, left or
+no longer shared, from any tab or device; and the server refusing the session. All go through `endAi()`: at once, the id is
+noted and the record goes, so nothing more is sent; then the copy is deleted and `teardownAiSession` called. A sign-out by
+choice waits for that at most 3 s, with the Account window open and busy so that nothing can be answered or edited meanwhile,
+and does it before the account's own ending, while its Firestore instance still works; the
+other endings of an account only make the call. With no session a sign-out waits for nothing.
+
+**When the server cannot be reached** the id stays noted, under a key of its own (`spertcfd-ai-ending:{id}`), and is tried again
+at each page load, on `online`, and with "Try again"; and, in each tab that stays open, 30 s after a failure, then after
+1 minute, then every 5 minutes. The banner shows only after an attempt has failed. "Dismiss" hides it for
+this page; the retries go on.
+
+⚠️ The pairing code is in the panel's state and the copied prompt, and nowhere else: never in the store, in storage or in a log.
 
 ## Dark Mode (v0.20.0: the header switch, the follow-your-computer default)
 

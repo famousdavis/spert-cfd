@@ -5,6 +5,7 @@
 'use client';
 
 import { HELP_CENTER_URL } from '@/lib/constants';
+import { ConnectAiButton } from './connect-ai/connect-ai-button';
 
 export type TabId = 'projects' | 'cfd' | 'settings' | 'about';
 
@@ -17,8 +18,9 @@ interface Tab {
 // v0.22.0), in row order. The DOM order, and so the tab order, is the same as
 // before the frame: Projects, CFD, Settings, About, Help Center.
 // - WORK_TABS, on the left: the collection first ("Projects"), then the CFD tab.
-// - APP_TABS, on the right: Settings · About, always in that order, then the
-//   Help Center link.
+// - On the right: Connect AI (v0.28.0; a button that opens a window, not a tab),
+//   then APP_TABS, Settings · About, always in that order, then the Help Center
+//   link.
 const WORK_TABS: readonly Tab[] = [
   { id: 'projects', label: 'Projects' },
   { id: 'cfd', label: 'CFD' },
@@ -69,6 +71,7 @@ export function TabNavigation({ activeTab, onTabChange }: TabNavigationProps) {
           ))}
         </div>
         <div className="sf-nav-app" data-sf="nav-app">
+          <ConnectAiButton />
           {APP_TABS.map((tab) => (
             <TabButton key={tab.id} tab={tab} activeTab={activeTab} onTabChange={onTabChange} />
           ))}

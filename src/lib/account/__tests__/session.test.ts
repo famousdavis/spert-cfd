@@ -12,8 +12,8 @@ vi.mock('firebase/firestore', async () => (await import('./fake-suite')).firesto
 vi.mock('firebase/auth', async () => (await import('./fake-suite')).authModule);
 vi.mock('@/lib/firebase', async () => (await import('./fake-suite')).firebaseLib());
 
-const TERMS = '10-26-2026';
-const OUTDATED = '10-05-2026';
+const TERMS = '12-31-2026';
+const OUTDATED = '10-26-2026';
 const PROJECT = 'spertcfd_projects/a1';
 const HINT = 'spertcfd-acct:hint';
 const PENDING = 'spertcfd-acct:tosPending';
@@ -252,11 +252,26 @@ describe('the Terms', () => {
     expect([...page.seen.everShown]).toEqual(['Browser one']);
   });
 
-  it('an account that cannot be reached lets the person through', async () => {
+  // Literal on purpose: the edition of the Terms this release asks for, and the one before it.
+  it.each([['10-26-2026', 'signedOut', 'terms'], ['12-31-2026', 'signedIn', undefined]])('accepted on %s, here and in the account: restored as %s', async (version, status, notice) => {
     localStorage.setItem(HINT, '1');
+    localStorage.setItem(ACCEPTED, version);
+    world().docs.set('users/u1', { tosVersion: version });
     world().currentUser = person('u1');
-    world().fails = (what) => (what === 'get users/u1' ? 'unavailable' : undefined);
+    const page = await loadPage();
+    expect([page.getSession().status, page.getSession().notice?.kind]).toEqual([status, notice]);
+  });
+
+  it.each([['no acceptance', null], ['an acceptance of another version', OUTDATED]])('an account that cannot be read lets the person through and records nothing, here or there: with %s', async (_what, stored) => {
+    localStorage.setItem(HINT, '1');
+    if (stored) localStorage.setItem(ACCEPTED, stored);
+    world().currentUser = person('u1');
+    let reads = 0; // only the check's read fails: a record written after it would arrive
+    world().fails = (what) => (what === 'get users/u1' && ++reads === 1 ? 'unavailable' : undefined);
     expect((await loadPage()).getSession().status).toBe('signedIn');
+    expect(reads).toBe(1);
+    expect(localStorage.getItem(ACCEPTED)).toBe(stored);
+    expect(world().docs.has('users/u1')).toBe(false);
   });
 
   it('a record the release before still owed belongs to the first person checked, and to nobody after', async () => {
@@ -266,6 +281,36 @@ describe('the Terms', () => {
     await loadPage();
     expect(world().docs.get('users/u1')!.tosVersion).toBe(TERMS);
     expect(localStorage.getItem(PENDING)).toBeNull();
+  });
+
+  describe('that record, noted before the Terms changed', () => {
+    const noteOld = () => {
+      localStorage.setItem(PENDING, '*'); // it names no version
+      localStorage.setItem(ACCEPTED, OUTDATED);
+    };
+
+    it.each([['outdated', { tosVersion: OUTDATED }], ['missing', undefined]])('is no acceptance of the new ones: asked, and nothing written over a record that is %s', async (_what, record) => {
+      localStorage.setItem('spertcfd-acct:boot', '1');
+      localStorage.setItem(HINT, '1');
+      noteOld();
+      world().currentUser = person('u1');
+      if (record) world().docs.set('users/u1', record);
+      const page = await loadPage();
+      expect(page.getSession()).toMatchObject({ status: 'signedOut', notice: { kind: 'terms' } });
+      expect(world().currentUser).toBeNull();
+      expect(world().docs.get('users/u1')).toEqual(record);
+      expect(localStorage.getItem(PENDING)).toBeNull();
+    });
+
+    it('does not stop a person who has just agreed to the new ones, and theirs is recorded', async () => {
+      world().docs.set('users/u1', { tosVersion: OUTDATED });
+      world().windowOpened = noteOld;
+      const page = await signedIn();
+      expect(page.getSession()).toMatchObject({ status: 'signedIn', notice: null });
+      expect(world().docs.get('users/u1')!.tosVersion).toBe(TERMS);
+      expect(localStorage.getItem(ACCEPTED)).toBe(TERMS);
+      expect(localStorage.getItem(PENDING)).toBeNull();
+    });
   });
 });
 

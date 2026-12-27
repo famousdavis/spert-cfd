@@ -56,7 +56,7 @@ function held(driverId: string, project: Project): string {
 beforeEach(() => {
   newWorld();
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  world().docs.set('users/u1', { tosVersion: '10-26-2026' });
+  world().docs.set('users/u1', { tosVersion: '12-31-2026' });
   putInBrowser(mine, other);
   localStorage.setItem(PREFS, JSON.stringify({ b1: { color: 'teal', archived: true } }));
 });
