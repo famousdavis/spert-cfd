@@ -80,13 +80,13 @@ export interface MetricsDisplay {
 }
 
 const CYCLE_TIME_LEAN: Record<FlowLean, string> = {
-  'in-faster': 'Work is starting faster than it finishes — Cycle Time will understate how long new work takes.',
-  'out-faster': 'Work is finishing faster than it starts — Cycle Time will overstate how long new work takes.',
+  'in-faster': 'Work is starting faster than it finishes. If this continues, Cycle Time will understate how long new work takes.',
+  'out-faster': 'Work is finishing faster than it starts. If this continues, Cycle Time will overstate how long new work takes.',
 };
 
 const LEAD_TIME_LEAN: Record<FlowLean, string> = {
-  'in-faster': 'Requests are arriving faster than they finish — Lead Time will understate how long new requests take.',
-  'out-faster': 'Requests are finishing faster than new ones arrive — Lead Time will overstate how long new requests take.',
+  'in-faster': 'Requests are arriving faster than they finish. If this continues, Lead Time will understate how long new requests take.',
+  'out-faster': 'Requests are finishing faster than new ones arrive. If this continues, Lead Time will overstate how long new requests take.',
 };
 
 const TOTAL_FELL =

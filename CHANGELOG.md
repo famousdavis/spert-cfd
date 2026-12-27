@@ -2,6 +2,12 @@
 
 All notable changes to SPERT® CFD are documented here.
 
+## v0.28.1 — The "Flow is not steady" warnings say when they apply (December 27, 2026)
+
+- **The four "Flow is not steady" warnings now say "If this continues".** For example: "Work is starting faster than it finishes. If this continues, Cycle Time will understate how long new work takes." Before, they said flatly that it will, but that is only true while work keeps starting and finishing at the same rates.
+- The About page and the Quick Reference Guide explain the warnings the same way, and a connected AI assistant reads the new wording.
+- No calculation has changed, and the warnings appear in the same cases as before.
+
 ## v0.28.0 — Connect an AI assistant to a project (December 26, 2026)
 
 - **You can now connect an AI assistant to a project.** Press Connect AI, next to Settings, and paste the prompt into an assistant such as Claude, ChatGPT, Copilot or Gemini. It can read the project's workflow, daily counts and metrics, tell you where work is piling up, and explain what the numbers mean.
