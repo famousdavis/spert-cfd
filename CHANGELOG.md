@@ -2,6 +2,10 @@
 
 All notable changes to SPERT® CFD are documented here.
 
+## v0.28.4 — The Connect AI User Guide says how long a code works (December 28, 2026)
+
+- The Connect AI User Guide now says exactly how long a pairing code works, and to try refreshing your assistant's tool list before you add SPERT® Suite again.
+
 ## v0.28.3 — The chart keeps its bands in workflow order (December 28, 2026)
 
 - **Hiding a state and showing it again now puts its band back where it belongs.** The buttons under the chart hide and show each workflow state. Before, a state you showed again was drawn on top of all the others, so Review could sit above Backlog.
