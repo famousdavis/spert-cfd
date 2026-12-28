@@ -2,6 +2,16 @@
 
 All notable changes to SPERT® CFD are documented here.
 
+## v0.28.2 — Updates to supporting components (December 28, 2026)
+
+- **Nothing changes in how SPERT® CFD looks or works.** This release only updates the components it is built with.
+- **The known advisories in those components fell from 84 to 53, and those in what ships with the app from 14 to 11.** No version taken adds one.
+- **None of the 3 cleared from the app itself could be triggered by the way CFD uses these components.** Two were in protobufjs, part of Firebase. One, rated high, was in a text-template function of es-toolkit, which the chart library uses; CFD's code doesn't include that function.
+- **React, which draws the screens, moved from 19.2.5 to 19.3.1.**
+- **The test runner and the Firebase command-line tools moved to newer versions**, along with several smaller parts they use. One unused testing package is gone. None of these ship with the app.
+- **es-toolkit 1.53.1 is taken at 58 days, not the usual 60.** It was published on October 30, 2026, and completes the 60 days on December 29. William approved taking it early for convenience; it isn't a security exception, since nothing here was reachable. Every other version has been public for at least 60 days.
+- **The 11 that remain in the app can't be triggered either.** Eight are in a part of Firebase that CFD never loads. Two concern features only a server uses. One is in the image library that comes with Next.js, which CFD doesn't use. Each waits for a fixed version that has completed its 60 days.
+
 ## v0.28.1 — The "Flow is not steady" warnings say when they apply (December 27, 2026)
 
 - **The four "Flow is not steady" warnings now say "If this continues".** For example: "Work is starting faster than it finishes. If this continues, Cycle Time will understate how long new work takes." Before, they said flatly that it will, but that is only true while work keeps starting and finishing at the same rates.
