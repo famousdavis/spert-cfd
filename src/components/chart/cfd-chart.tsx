@@ -50,9 +50,13 @@ export const CFDChart = memo(function CFDChart() {
       [...sortedWorkflow]
         .reverse()
         .filter((state) => !hiddenStates.has(state.id))
-        .map((state) => (
+        .map((state, position) => (
+          // Keyed by position, not state id: recharts 3 stacks areas in the
+          // order they mount, so an area that comes back, moves or arrives
+          // mid-workflow would be stacked last, on top. Keyed this way, only the
+          // last position ever mounts or unmounts; the rest change in place.
           <Area
-            key={state.id}
+            key={position}
             type="monotone"
             dataKey={state.id}
             stackId="cfd"
