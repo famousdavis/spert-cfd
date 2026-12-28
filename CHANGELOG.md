@@ -2,6 +2,12 @@
 
 All notable changes to SPERT® CFD are documented here.
 
+## v0.28.3 — The chart keeps its bands in workflow order (December 28, 2026)
+
+- **Hiding a state and showing it again now puts its band back where it belongs.** The buttons under the chart hide and show each workflow state. Before, a state you showed again was drawn on top of all the others, so Review could sit above Backlog.
+- **The bands also follow the workflow as you edit it.** Moving a state, or adding one in the middle, while the chart was on screen could leave the bands in the wrong order until you left the CFD tab.
+- Only the order of the bands was wrong. Your counts, the tooltip's numbers and the metrics were not affected.
+
 ## v0.28.2 — Updates to supporting components (December 28, 2026)
 
 - **Nothing changes in how SPERT® CFD looks or works.** This release only updates the components it is built with.

@@ -381,7 +381,7 @@ Semver-based, matching the pattern from MyScrumBudget:
 - **Shared helpers** live in `dates.ts`: `sortSnapshots()`, `sortWorkflow()`, `mergeSnapshots()`, `daySpanBetween()`
 - **Dismiss hooks** in `use-dismiss.ts`: `useEscapeKey()` (bubble phase) for a popover or panel, `useClickOutside()`; every modal window uses `useModalEscape()` (v0.18.0): the project dialog, the confirmation, the sharing window and the account's dialogs. One capture-phase `document` listener serves all open modals, closes only the innermost (the last opened) and calls `preventDefault` + `stopPropagation`, so one Escape closes one window and never reaches the import preview's bubble-phase listener. Not one capture listener per modal: two listeners on the same node both run, so nested windows would close together. A modal that stays mounted while closed passes `active` false. A modal that makes the page `inert` returns focus in its close cleanup, after `inert` is removed: a `focus()` from a submit or cancel handler does nothing while the page is inert
 - **Version constant** `APP_VERSION` in `constants.ts` — used by footer and migration system
-- **CFD band order**: Done on bottom, Backlog on top (bands rise as work flows through)
+- **CFD band order**: Done on bottom, Backlog on top (bands rise as work flows through). recharts 3 stacks areas in the order they mount, not the order they are rendered, so `cfd-chart.tsx` keys each `<Area>` by its position in the stack, never by state id (v0.28.3; `cfd-chart-band-order.test.tsx`)
 
 ## App Frame (v0.22.0, FRAME26)
 
