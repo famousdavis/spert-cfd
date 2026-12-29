@@ -13,7 +13,7 @@ import { loadPage as load, accept, aProject, putInBrowser, type PageLoad } from 
 import { newWorld, person, world } from '@/lib/account/__tests__/fake-suite'
 import { REASON_FAILED, REASON_UNREACHABLE } from '@/lib/spert-account'
 import { serverProject, serverSettings, sleep, uniqueId, waitFor } from '../helpers'
-import { alone, day, held, holdKeys, onServer, slow, via, watch, wire, withLinks } from './tabs'
+import { alone, day, disconnected, held, holdKeys, onServer, slow, via, watch, wire, withLinks } from './tabs'
 
 const net = vi.hoisted(() => ({
   next: '',
@@ -114,6 +114,9 @@ describe('a move, under the deployed rules [T4]', () => {
     const [record] = uploads().map((k) => JSON.parse(localStorage.getItem(k)!))
     expect(record.state).toBe('pending')
     expect(await serverProject(record.accountId) ? 1 : 0).toBe(there)
+    // `closePage` ends only the stand-ins. Its real connection must go too, or the old page sends its create when the
+    // link is back, and can write its record again after the next sign-in has removed it.
+    await disconnected(net.page as Firestore)
     wire.up()
     world().closePage()
     await signedIn()
